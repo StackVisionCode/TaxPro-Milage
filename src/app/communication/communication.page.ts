@@ -15,6 +15,9 @@ import { CommunicationRealtimeService } from './communication-realtime.service';
 import { MobileSessionService } from './mobile-session.service';
 import { MobilePushService } from './mobile-push.service';
 import { CustomerTokenService } from '../services/customer-token.service';
+import { NotificationPreferencesService } from '../services/notification-preferences.service';
+import { AppLang } from '../pages/notification-settings/notification-settings.texts';
+import { CampaignActionSection, campaignActionButton } from './campaign-action';
 import {
   Conversation,
   ChatMessage,
@@ -180,7 +183,7 @@ import {
           <strong>{{ notice.title }}</strong>
           <p>{{ notice.body }}</p>
           <small>{{ notice.createdAtUtc | date : 'short' }}</small></button
-        >} @if(hasMoreNotices()){<button (click)="moreNotices()">Mas notificaciones</button>} }
+        >@if(campaignAction(notice); as action){<button class="notice-action" (click)="openCampaignAction(notice, action.section)">{{ action.label }}</button>}} @if(hasMoreNotices()){<button (click)="moreNotices()">Mas notificaciones</button>} }
         @if(busy()){
         <p role="status">Cargando…</p>
         }
@@ -262,6 +265,9 @@ import {
         text-align: left;
         margin: 10px 0;
       }
+      .notice-action {
+        margin: -4px 0 10px;
+      }
       .conversation span {
         float: right;
       }
@@ -323,6 +329,9 @@ export class CommunicationPage implements OnDestroy {
   readonly push = inject(MobilePushService);
   private tokens = inject(CustomerTokenService);
   private route = inject(ActivatedRoute);
+  private prefs = inject(NotificationPreferencesService);
+  /** Idioma del botón de los avisos de campaña (ajuste de la app o del dispositivo). */
+  readonly lang = signal<AppLang>('en');
   readonly sections = [
     { id: 'chat', title: 'Chat' },
     { id: 'calls', title: 'Llamadas' },
@@ -486,6 +495,7 @@ export class CommunicationPage implements OnDestroy {
     this.subscriptions.forEach((s) => s.unsubscribe());
   }
   ionViewWillEnter() {
+    void this.prefs.language().then((lang) => this.lang.set(lang));
     void this.refresh();
   }
   me() {
@@ -652,6 +662,14 @@ export class CommunicationPage implements OnDestroy {
     } catch (e) {
       this.showError(e);
     }
+  }
+  campaignAction(n: AppNotice) {
+    return campaignActionButton(n, this.lang());
+  }
+  /** Botón de un aviso de campaña: lo marca leído y abre la sección interna. */
+  async openCampaignAction(n: AppNotice, section: CampaignActionSection) {
+    await this.openNotice(n);
+    await this.select(section);
   }
   async openNotice(n: AppNotice) {
     try {

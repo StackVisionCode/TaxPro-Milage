@@ -27,9 +27,9 @@ describe('NotificationSettingsPage', () => {
   let alerts: AlertOptions[];
   let toasts: { message: string }[];
 
-  async function mount(lang: 'en' | 'es' = 'en'): Promise<ComponentFixture<NotificationSettingsPage>> {
+  async function mount(lang: 'en' | 'es' = 'en', rows = ROWS): Promise<ComponentFixture<NotificationSettingsPage>> {
     api = jasmine.createSpyObj('NotificationPreferencesService', ['list', 'set', 'ensurePushPermission', 'language']);
-    api.list.and.resolveTo(ROWS.map((r) => ({ ...r })));
+    api.list.and.resolveTo(rows.map((r) => ({ ...r })));
     api.set.and.resolveTo();
     api.ensurePushPermission.and.resolveTo(true);
     api.language.and.resolveTo(lang);
@@ -140,5 +140,16 @@ describe('NotificationSettingsPage', () => {
     expect(text(f)).toContain('Avisos de tu oficina de impuestos');
     expect(text(f)).toContain('Promociones y ofertas');
     expect(text(f)).toContain('Notificaciones en este dispositivo');
+  });
+
+  it('con In-App disponible muestra sus interruptores en las dos categorías; sin él, solo Push', async () => {
+    const on = await mount();
+    expect(text(on)).toContain('In-app messages');
+    expect(on.componentInstance.groups().map((g) => g.cells.filter((c) => c.channel === 'InApp').length)).toEqual([1, 1]);
+
+    TestBed.resetTestingModule();
+    const off = await mount('en', ROWS.map((r) => (r.channel === 'InApp' ? { ...r, available: false } : r)));
+    expect(off.componentInstance.groups().map((g) => g.cells.map((c) => c.channel))).toEqual([['Push'], ['Push']]);
+    expect(text(off)).not.toContain('In-app messages');
   });
 });
