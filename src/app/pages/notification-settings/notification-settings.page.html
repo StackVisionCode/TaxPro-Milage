@@ -1,0 +1,43 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/settings" [text]="t('back')"></ion-back-button>
+    </ion-buttons>
+    <ion-title>{{ t('title') }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+  <p>{{ t('intro') }}</p>
+
+  @switch (state()) {
+    @case ('loading') {
+      <ion-spinner name="crescent"></ion-spinner>
+    }
+    @case ('error') {
+      <p>{{ t('loadFailed') }}</p>
+      <ion-button fill="outline" (click)="load()">{{ t('retry') }}</ion-button>
+    }
+    @default {
+      @for (group of groups(); track group.category) {
+        <ion-list lines="full">
+          <ion-list-header>{{ t(group.titleKey) }}</ion-list-header>
+          <p class="ion-padding-horizontal">{{ t(group.hintKey) }}</p>
+          @for (cell of group.cells; track cell.channel) {
+            <ion-item>
+              <ion-toggle
+                [checked]="cell.enabled"
+                [disabled]="cell.locked"
+                [attr.data-pref]="cell.category + ':' + cell.channel"
+                (ionChange)="toggle(cell, $event)"
+              >{{ channelLabel(cell.channel) }}</ion-toggle>
+            </ion-item>
+          }
+          @if (group.category === 'Promotions' && blocked()) {
+            <p class="ion-padding-horizontal" role="alert">{{ t('blocked') }}</p>
+          }
+        </ion-list>
+      }
+    }
+  }
+</ion-content>

@@ -72,6 +72,13 @@ export const routes: Routes = [
         path: 'settings',
         loadComponent: () => import('./pages/settings/settings.page').then(m => m.SettingsPage),
       },
+
+      // Ajustes → Notificaciones (Push e In-App por categoría)
+      {
+        path: 'notification-settings',
+        loadComponent: () =>
+          import('./pages/notification-settings/notification-settings.page').then(m => m.NotificationSettingsPage),
+      },
     ]
   },
 
