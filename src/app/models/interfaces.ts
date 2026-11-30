@@ -30,9 +30,33 @@ export interface Vehicle {
   currentMileage: number;
   updatedAt: string;
   isDefault: boolean;
+  /** Foto nueva del vehículo; null si nunca tuvo una. `photo` queda solo para la heredada. */
+  vehiclePhoto?: VehiclePhotoState | null;
 }
 
-export type VehicleInput = Pick<Vehicle, "plate" | "make" | "model" | "year" | "color" | "photo" | "currentMileage" | "isDefault">;
+export type VehiclePhotoStatus = 'none' | 'processing' | 'in_review' | 'ready' | 'failed';
+export type VehiclePhotoFailureCode = 'infected' | 'blocked' | 'rejected' | 'storage_full' | 'timed_out';
+
+export interface VehiclePhotoState {
+  fileId: string | null;
+  status: VehiclePhotoStatus;
+  failureCode: VehiclePhotoFailureCode | null;
+  updatedAt: string;
+}
+
+export interface VehiclePhotoUploadResult {
+  fileId: string;
+  status: VehiclePhotoStatus;
+}
+
+export interface VehiclePhotoLink {
+  fileId: string;
+  url: string;
+  expiresAtUtc: string;
+}
+
+// Sin `photo`: la app nueva nunca lo envía (contrato §4).
+export type VehicleInput = Pick<Vehicle, "plate" | "make" | "model" | "year" | "color" | "currentMileage" | "isDefault">;
 
 export interface VehiclePage {
   items: Vehicle[];

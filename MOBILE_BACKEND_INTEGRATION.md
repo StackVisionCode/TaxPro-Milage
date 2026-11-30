@@ -54,3 +54,16 @@ La revisión visual no pudo realizarse porque el host del navegador no estaba di
 - Pruebas: journal, recorridos, renovación, logout y contrato de vehículos.
 
 Los servicios están en `src/app/services/`, el interceptor en `src/app/interceptors/` y las pantallas en `src/app/pages/`.
+
+## Foto del vehículo
+
+Requiere Mobile con las rutas de foto y el Gateway con la ruta `mobile-vehicle-photo` (~9 MiB) desplegados.
+
+- Subida: `POST /mobile/vehicles/{id}/photo`, multipart con el campo `file`, progreso dentro de la tarjeta y respuesta 202. La app ya no usa `/storage/files/uploads` ni envía `photo` al crear o editar vehículos.
+- Imagen: cámara o galería con `takePhoto` / `chooseFromGallery` (1600 px, calidad 80, sin metadatos). JPEG, PNG y WebP se suben tal cual; HEIC u otro formato de imagen se convierte a JPEG con el canvas del WebView. Más de 8 MB o un archivo que no es imagen se rechazan sin llamar al servidor.
+- Estados: tras el 202 se consulta `GET /mobile/vehicles/{id}` a los 3, 6, 12 y 24 s. Mientras verifica se sigue viendo la foto anterior. `in_review` y `failed` (con el motivo por `failureCode`) se muestran en la tarjeta. Sin red no se abre la hoja de acciones; si la red cae durante la subida hay un reintento automático a los 5 s y después «Retry» con la misma imagen.
+- Lectura: `GET /mobile/vehicles/{id}/photo` solo cuando el `fileId` no está en la caché en memoria (`vehicle-photo-cache.service.ts`). La foto heredada (`photo = storage:…` sin `vehiclePhoto`) se sigue mostrando como antes.
+- Quitar: `DELETE /mobile/vehicles/{id}/photo` tras confirmar.
+- Límite: con 10 vehículos el botón de agregar se desactiva; `409 Vehicle.LimitReached` muestra el mensaje del límite.
+- Textos en inglés y español en `src/app/i18n/app-messages.ts`; los errores se traducen por `code` + `params` (`vehicle-photo-messages.ts`).
+- Pruebas: `tracking-api.service.spec.ts`, `vehicle-photo-cache.service.spec.ts`, `vehicle-photo-picker.service.spec.ts`, `vehicle-photo-messages.spec.ts` y `profile.page.spec.ts`.

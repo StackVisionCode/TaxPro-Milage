@@ -41,6 +41,7 @@ import {
   IonBadge,
   IonNote,
   IonSpinner,
+  IonSkeletonText,
   AlertController,
   ToastController,
   ActionSheetController,
@@ -67,19 +68,51 @@ import {
   chevronForwardOutline,
   checkmarkOutline,
   closeOutline,
+  alertCircleOutline,
 } from 'ionicons/icons';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Network } from '@capacitor/network';
 import { Preferences } from '@capacitor/preferences';
+import { HttpEventType } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
 import { CustomerAuthService } from '../../services/customer-auth.service';
 import { GpsTrackingService } from '../../services/gps-tracking.service';
-import { User, Vehicle } from '../../models/interfaces';
+import { Vehicle, VehiclePhotoUploadResult } from '../../models/interfaces';
 import { ICustomerProfile } from '../../models/customer-login.interface';
 import { environment } from '../../../environments/environment';
 import { Router } from '@angular/router';
 import { CustomerTokenService } from '../../services/customer-token.service';
 import { TrackingApiService } from '../../services/tracking-api.service';
+import { ApiProblem, readProblem } from '../../services/api-problem';
+import { VehiclePhotoCacheService } from '../../services/vehicle-photo-cache.service';
+import {
+  VehiclePhotoLocalError,
+  VehiclePhotoPickerService,
+  VehiclePhotoSource,
+} from '../../services/vehicle-photo-picker.service';
+import { AppMessageKey, t } from '../../i18n/app-messages';
+import { vehiclePhotoErrorMessage, vehiclePhotoFailureMessage } from '../../i18n/vehicle-photo-messages';
+
+type VehiclePhotoPhase = 'uploading' | 'verifying' | 'inReview' | 'failed';
+
+/** Estado local de la foto en la tarjeta mientras se sube, verifica o falla. */
+interface VehiclePhotoUi {
+  phase: VehiclePhotoPhase;
+  progress: number;
+  preview: string | null;
+  message: string | null;
+  // Imagen elegida, en memoria, para reintentar sin reabrir la cámara.
+  retry: File | null;
+}
+
+const POLL_DELAYS_MS = [3000, 6000, 12000, 24000];
+const AUTO_RETRY_DELAY_MS = 5000;
+
+// Sin red o servidor caído: se ofrece reintentar con la misma imagen.
+function isRetryable(problem: ApiProblem | null): boolean {
+  return !problem || problem.status === 0 || problem.status >= 500;
+}
 
 @Component({
   selector: 'app-profile',
@@ -106,6 +139,8 @@ import { TrackingApiService } from '../../services/tracking-api.service';
     IonSelectOption,
     IonChip,
     IonNote,
+    IonSpinner,
+    IonSkeletonText,
   ],
   templateUrl: './profile.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -122,6 +157,8 @@ export class ProfilePage implements OnInit {
   private customerTokenService: CustomerTokenService =
     inject(CustomerTokenService);
   private vehicleService: TrackingApiService = inject(TrackingApiService);
+  private photoCache = inject(VehiclePhotoCacheService);
+  private photoPicker = inject(VehiclePhotoPickerService);
 
   user: ICustomerProfile | null = null;
   profilePhoto: string | null = null;
@@ -129,6 +166,23 @@ export class ProfilePage implements OnInit {
     'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI1MCIgZmlsbD0iIzFhMzY1ZCIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iMzUiIHI9IjE4IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik0yMCA4NWMwLTIwIDEzLTMwIDMwLTMwczMwIDEwIDMwIDMwIiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPg==';
 
   vehicles: Vehicle[] = [];
+  readonly maxVehicles = 10;
+  // Foto vigente por vehículo, estado local de la subida y carga desde la caché.
+  vehiclePhotos: Record<string, string> = {};
+  photoUi: Record<string, VehiclePhotoUi> = {};
+  photoLoading: Record<string, boolean> = {};
+  // Se apaga si el backend responde 403 (sin permiso o sin módulo).
+  canManagePhotos = true;
+  readonly reducedMotion =
+    typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  get vehicleLimitReached(): boolean {
+    return this.vehicles.length >= this.maxVehicles;
+  }
+
+  tr(key: AppMessageKey, params: Record<string, string | number> = {}): string {
+    return t(key, params);
+  }
 
   autoStopMinutes: number = 5;
   drivingDetectionEnabled: boolean = true;
@@ -163,6 +217,7 @@ export class ProfilePage implements OnInit {
       chevronForwardOutline,
       checkmarkOutline,
       closeOutline,
+      alertCircleOutline,
     });
   }
 
@@ -174,7 +229,6 @@ export class ProfilePage implements OnInit {
     await this.loadVehicles();
   }
 
-  vehiclePhotos: Record<string, string> = {};
   async ionViewWillEnter() {
     await this.refreshAvatar();
     await this.loadVehicles();
@@ -224,12 +278,9 @@ export class ProfilePage implements OnInit {
     this.vehicles = [];
     this.vehicleService.getVehicles().subscribe({
       next: vehicles => {
-        this.vehicles = vehicles; this.vehiclePhotos = {};
-        for (const vehicle of vehicles) if (vehicle.id && vehicle.photo) {
-          void this.vehicleService.vehiclePhotoUrl(vehicle.photo).then(url => {
-            if (this.vehicles.includes(vehicle)) this.vehiclePhotos[vehicle.id!] = url;
-          }).catch(() => undefined);
-        }
+        this.vehicles = vehicles;
+        // La caché por fileId evita pedir una URL firmada en cada entrada.
+        for (const vehicle of vehicles) void this.loadVehiclePhoto(vehicle);
       },
       error: () => this.showToast('Error loading vehicles', 'danger'),
     });
@@ -271,7 +322,7 @@ export class ProfilePage implements OnInit {
     await actionSheet.present();
   }
 
-  async takePhoto(type: 'profile' | 'vehicle', vehicle?: Vehicle) {
+  async takePhoto(type: 'profile') {
     try {
       const image = await Camera.getPhoto({
         quality: 80,
@@ -283,15 +334,13 @@ export class ProfilePage implements OnInit {
 
       if (type === 'profile') {
         await this.uploadProfilePhoto(image.base64String);
-      } else if (vehicle) {
-        await this.uploadVehiclePhoto(image.base64String, vehicle);
       }
     } catch (error) {
       console.error('Error tomando foto:', error);
     }
   }
 
-  async pickFromGallery(type: 'profile' | 'vehicle', vehicle?: Vehicle) {
+  async pickFromGallery(type: 'profile') {
     try {
       const image = await Camera.getPhoto({
         quality: 80,
@@ -303,8 +352,6 @@ export class ProfilePage implements OnInit {
 
       if (type === 'profile') {
         await this.uploadProfilePhoto(image.base64String);
-      } else if (vehicle) {
-        await this.uploadVehiclePhoto(image.base64String, vehicle);
       }
     } catch (error) {
       console.error('Error seleccionando foto:', error);
@@ -402,6 +449,10 @@ export class ProfilePage implements OnInit {
   // ===========================================
 
   async addVehicle() {
+    if (this.vehicleLimitReached) {
+      await this.showToast(t('vehicle.limitReached', { max: this.maxVehicles }), 'warning');
+      return;
+    }
     const alert = await this.alertController.create({
       header: 'Agregar Vehículo',
       message: 'Todos los campos son opcionales excepto la matrícula',
@@ -428,7 +479,6 @@ export class ProfilePage implements OnInit {
 
             const newVehicle: VehicleInput = {
               plate: data.plate.trim().toUpperCase(),
-              photo: data.photo || undefined,
               make: data.make?.trim() || environment.make,
               model: data.model?.trim() || environment.model,
               year: data.year ? parseInt(data.year, 10) : environment.year,
@@ -455,8 +505,13 @@ export class ProfilePage implements OnInit {
                   return false;
                 },
                 error: (error) => {
-                  console.error('Error adding vehicle:', error);
-                  this.showToast('Error adding vehicle');
+                  const problem = readProblem(error);
+                  this.showToast(
+                    problem?.code === 'Vehicle.LimitReached'
+                      ? vehiclePhotoErrorMessage(problem)
+                      : 'Error adding vehicle',
+                    'danger'
+                  );
                   return false;
                 },
               });
@@ -556,28 +611,279 @@ export class ProfilePage implements OnInit {
     this.persistVehicle({ ...vehicle, isDefault: true });
   }
 
+  // ===========================================
+  // FOTO DEL VEHÍCULO (POST/GET/DELETE /mobile/vehicles/{id}/photo)
+  // ===========================================
+
   async changeVehiclePhoto(vehicle: Vehicle) {
-    const sheet = await this.actionSheetController.create({
-      header: 'Foto del vehículo', buttons: [
-        {text: 'Tomar foto', handler: () => { void this.takePhoto('vehicle', vehicle); }},
-        {text: 'Elegir de galería', handler: () => { void this.pickFromGallery('vehicle', vehicle); }},
-        {text: 'Cancelar', role: 'cancel'},
-      ],
-    });
+    if (!this.canManagePhotos || !vehicle.id) return;
+    if (!(await this.isOnline())) {
+      await this.showToast(t('vehiclePhoto.error.offline'), 'warning');
+      return;
+    }
+    const buttons: { text: string; role?: string; handler?: () => void }[] = [
+      { text: t('vehiclePhoto.sheet.take'), handler: () => void this.startVehiclePhoto(vehicle, 'camera') },
+      { text: t('vehiclePhoto.sheet.choose'), handler: () => void this.startVehiclePhoto(vehicle, 'gallery') },
+    ];
+    if (vehicle.vehiclePhoto?.fileId)
+      buttons.push({
+        text: t('vehiclePhoto.sheet.remove'),
+        role: 'destructive',
+        handler: () => void this.removeVehiclePhoto(vehicle),
+      });
+    buttons.push({ text: t('vehiclePhoto.sheet.cancel'), role: 'cancel' });
+    const sheet = await this.actionSheetController.create({ header: t('vehiclePhoto.sheet.title'), buttons });
     await sheet.present();
   }
-  private async uploadVehiclePhoto(base64: string | undefined, vehicle: Vehicle) {
-    const customerId = this.customerTokenService.decodeToken()?.customer_id;
-    if (!base64 || !customerId || !vehicle.id) return;
-    const loading = await this.loadingController.create({message: 'Subiendo foto del vehículo…'});
-    await loading.present();
+
+  async startVehiclePhoto(vehicle: Vehicle, source: VehiclePhotoSource): Promise<void> {
+    let file: File | null;
     try {
-      const photo = await this.vehicleService.uploadVehiclePhoto(this.base64ToFile(base64, 'vehicle.jpg'), customerId);
-      await firstValueFrom(this.vehicleService.updateVehicle(vehicle.id, {...vehicle, photo}));
-      await this.loadVehicles();
-      await this.showToast('Foto guardada. Aparecerá cuando finalice su verificación.');
-    } catch { await this.showToast('No se pudo guardar la foto del vehículo', 'danger'); }
-    finally { await loading.dismiss(); }
+      file = await this.photoPicker.pick(source);
+    } catch (error) {
+      const problem =
+        error instanceof VehiclePhotoLocalError
+          ? { status: 400, code: error.code, reason: '', params: error.params }
+          : null;
+      await this.showToast(vehiclePhotoErrorMessage(problem), 'danger');
+      return;
+    }
+    if (file) await this.uploadVehiclePhoto(vehicle, file);
+  }
+
+  /** Sube la foto con progreso en la tarjeta; un reintento automático si se cae la red. */
+  async uploadVehiclePhoto(vehicle: Vehicle, file: File, automaticRetry = true): Promise<void> {
+    const id = vehicle.id;
+    if (!id) return;
+    const previous = this.photoUi[id];
+    const preview = previous?.retry === file && previous.preview ? previous.preview : URL.createObjectURL(file);
+    if (previous?.preview && previous.preview !== preview) URL.revokeObjectURL(previous.preview);
+    const ui: VehiclePhotoUi = { phase: 'uploading', progress: 0, preview, message: null, retry: null };
+    this.photoUi[id] = ui;
+
+    let result: VehiclePhotoUploadResult;
+    try {
+      result = await this.sendVehiclePhoto(id, file, ui);
+    } catch (error) {
+      if (this.photoUi[id] !== ui) return;
+      const problem = readProblem(error);
+      if (isRetryable(problem)) {
+        if (automaticRetry) {
+          await this.wait(AUTO_RETRY_DELAY_MS);
+          if (this.photoUi[id] === ui) await this.uploadVehiclePhoto(vehicle, file, false);
+          return;
+        }
+        this.photoUi[id] = { ...ui, phase: 'failed', message: vehiclePhotoErrorMessage(problem), retry: file };
+        return;
+      }
+      // El servidor rechazó la imagen: la tarjeta vuelve a su estado anterior.
+      this.clearPhotoUi(id);
+      if (problem?.status === 403) this.canManagePhotos = false;
+      await this.showToast(vehiclePhotoErrorMessage(problem), 'danger');
+      return;
+    }
+    if (this.photoUi[id] !== ui) return;
+    ui.phase = result.status === 'in_review' ? 'inReview' : 'verifying';
+    await this.pollVehiclePhoto(id, ui);
+  }
+
+  async retryVehiclePhoto(vehicle: Vehicle): Promise<void> {
+    const file = vehicle.id ? this.photoUi[vehicle.id]?.retry : null;
+    if (file) await this.uploadVehiclePhoto(vehicle, file, false);
+  }
+
+  async removeVehiclePhoto(vehicle: Vehicle): Promise<void> {
+    const alert = await this.alertController.create({
+      header: t('vehiclePhoto.remove.title'),
+      message: t('vehiclePhoto.remove.body'),
+      buttons: [
+        { text: t('vehiclePhoto.sheet.cancel'), role: 'cancel' },
+        { text: t('vehiclePhoto.remove.confirm'), role: 'destructive', handler: () => this.deleteVehiclePhoto(vehicle) },
+      ],
+    });
+    await alert.present();
+  }
+
+  photoPhase(vehicle: Vehicle): VehiclePhotoPhase | null {
+    return (vehicle.id && this.photoUi[vehicle.id]?.phase) || null;
+  }
+
+  /** Lo que se ve en el recuadro: la vista previa al subir; si no, la vigente; si no hay, la vista previa. */
+  photoSrc(vehicle: Vehicle): string | null {
+    if (!vehicle.id) return null;
+    const ui = this.photoUi[vehicle.id];
+    const current = this.vehiclePhotos[vehicle.id] ?? null;
+    if (ui?.phase === 'uploading') return ui.preview ?? current;
+    if (current) return current;
+    return ui && ui.phase !== 'failed' ? ui.preview : null;
+  }
+
+  photoDimmed(vehicle: Vehicle): boolean {
+    const ui = vehicle.id ? this.photoUi[vehicle.id] : undefined;
+    return !!ui?.preview && ui.phase !== 'failed' && this.photoSrc(vehicle) === ui.preview;
+  }
+
+  photoStatusText(vehicle: Vehicle): string | null {
+    const ui = vehicle.id ? this.photoUi[vehicle.id] : undefined;
+    switch (ui?.phase) {
+      case 'uploading':
+        return t('vehiclePhoto.state.uploading');
+      case 'verifying':
+        return t('vehiclePhoto.state.verifying');
+      case 'inReview':
+        return t('vehiclePhoto.state.inReview');
+      case 'failed':
+        return ui.message;
+      default:
+        return null;
+    }
+  }
+
+  photoProgress(vehicle: Vehicle): number {
+    return (vehicle.id && this.photoUi[vehicle.id]?.progress) || 0;
+  }
+
+  canRetryPhoto(vehicle: Vehicle): boolean {
+    return !!vehicle.id && !!this.photoUi[vehicle.id]?.retry;
+  }
+
+  photoLabel(vehicle: Vehicle): string {
+    const hasPhoto = !!this.photoSrc(vehicle) || !!vehicle.vehiclePhoto?.fileId;
+    return t(hasPhoto ? 'vehiclePhoto.a11y.change' : 'vehiclePhoto.a11y.add', { plate: vehicle.plate });
+  }
+
+  photoAlt(vehicle: Vehicle): string {
+    return t('vehiclePhoto.a11y.image', { plate: vehicle.plate });
+  }
+
+  // Imagen no disponible: se vuelve al icono sin mostrar error.
+  photoUnavailable(vehicle: Vehicle): void {
+    if (vehicle.id && this.photoSrc(vehicle) === this.vehiclePhotos[vehicle.id]) delete this.vehiclePhotos[vehicle.id];
+  }
+
+  protected wait(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  protected async isOnline(): Promise<boolean> {
+    try {
+      return (await Network.getStatus()).connected;
+    } catch {
+      return true;
+    }
+  }
+
+  private sendVehiclePhoto(id: string, file: File, ui: VehiclePhotoUi): Promise<VehiclePhotoUploadResult> {
+    return new Promise((resolve, reject) => {
+      this.vehicleService.uploadVehiclePhoto(id, file).subscribe({
+        next: (event) => {
+          if (event.type === HttpEventType.UploadProgress && event.total)
+            ui.progress = Math.round((100 * event.loaded) / event.total);
+          else if (event.type === HttpEventType.Response)
+            resolve(event.body ?? { fileId: '', status: 'processing' });
+        },
+        error: reject,
+      });
+    });
+  }
+
+  // Tras el 202: como mucho 4 consultas (3, 6, 12 y 24 s) hasta ready o failed.
+  private async pollVehiclePhoto(id: string, ui: VehiclePhotoUi): Promise<void> {
+    for (const delay of POLL_DELAYS_MS) {
+      await this.wait(delay);
+      if (this.photoUi[id] !== ui) return;
+      let fresh: Vehicle;
+      try {
+        fresh = await firstValueFrom(this.vehicleService.getVehicle(id));
+      } catch {
+        continue;
+      }
+      if (this.photoUi[id] !== ui) return;
+      const target = this.vehicles.find((item) => item.id === id) ?? fresh;
+      target.vehiclePhoto = fresh.vehiclePhoto ?? null;
+      const status = target.vehiclePhoto?.status;
+      if (status === 'ready') {
+        this.clearPhotoUi(id);
+        await this.loadVehiclePhoto(target);
+        await this.showToast(t('vehiclePhoto.success.updated'));
+        return;
+      }
+      if (status === 'failed') {
+        this.clearPhotoUi(id);
+        this.syncPhotoState(target);
+        return;
+      }
+      if (status === 'in_review') ui.phase = 'inReview';
+    }
+  }
+
+  private async deleteVehiclePhoto(vehicle: Vehicle): Promise<void> {
+    const id = vehicle.id;
+    if (!id) return;
+    try {
+      await firstValueFrom(this.vehicleService.removeVehiclePhoto(id), { defaultValue: undefined });
+    } catch (error) {
+      await this.showToast(vehiclePhotoErrorMessage(readProblem(error)), 'danger');
+      return;
+    }
+    delete this.vehiclePhotos[id];
+    this.clearPhotoUi(id);
+    const target = this.vehicles.find((item) => item.id === id) ?? vehicle;
+    target.vehiclePhoto = { fileId: null, status: 'none', failureCode: null, updatedAt: new Date().toISOString() };
+    await this.showToast(t('vehiclePhoto.success.removed'));
+  }
+
+  /** Lee la foto por `fileId` desde la caché; la heredada solo si no hay foto nueva. */
+  private async loadVehiclePhoto(vehicle: Vehicle): Promise<void> {
+    const id = vehicle.id;
+    if (!id) return;
+    this.syncPhotoState(vehicle);
+    const state = vehicle.vehiclePhoto;
+    if (!state) {
+      if (!vehicle.photo) return void delete this.vehiclePhotos[id];
+      const legacy = await this.vehicleService.vehiclePhotoUrl(vehicle.photo).catch(() => null);
+      if (legacy && this.vehicles.some((item) => item.id === id && item.photo === vehicle.photo))
+        this.vehiclePhotos[id] = legacy;
+      return;
+    }
+    const fileId = state.fileId;
+    if (!fileId) return void delete this.vehiclePhotos[id];
+    this.photoLoading[id] = !this.vehiclePhotos[id];
+    const url = await this.photoCache.url(id, fileId);
+    this.photoLoading[id] = false;
+    const current = this.vehicles.find((item) => item.id === id) ?? vehicle;
+    if (current.vehiclePhoto?.fileId !== fileId) return;
+    if (url) this.vehiclePhotos[id] = url;
+    else delete this.vehiclePhotos[id];
+  }
+
+  // Estado que viene del servidor; no pisa una subida en curso de esta sesión.
+  private syncPhotoState(vehicle: Vehicle): void {
+    const id = vehicle.id;
+    if (!id || this.photoUi[id]?.phase === 'uploading') return;
+    const local = this.photoUi[id];
+    const state = vehicle.vehiclePhoto;
+    if (state?.status === 'processing' || state?.status === 'in_review') {
+      const phase = state.status === 'processing' ? 'verifying' : 'inReview';
+      this.photoUi[id] = { phase, progress: 100, preview: local?.preview ?? null, message: null, retry: null };
+    } else if (state?.status === 'failed') {
+      if (local?.preview) URL.revokeObjectURL(local.preview);
+      this.photoUi[id] = {
+        phase: 'failed',
+        progress: 0,
+        preview: null,
+        message: vehiclePhotoFailureMessage(state.failureCode),
+        retry: null,
+      };
+    } else if (local?.phase !== 'failed' || !local.retry) {
+      this.clearPhotoUi(id);
+    }
+  }
+
+  private clearPhotoUi(id: string): void {
+    const preview = this.photoUi[id]?.preview;
+    if (preview) URL.revokeObjectURL(preview);
+    delete this.photoUi[id];
   }
 
   // ===========================================

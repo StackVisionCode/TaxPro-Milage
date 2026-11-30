@@ -32,18 +32,43 @@
             @if (vehicles.length > 0) {
             @for (vehicle of vehicles; track vehicle.id) {
             <div class="vehicle-card" [class.default]="vehicle.isDefault">
-                <div class="vehicle-photo" (click)="changeVehiclePhoto(vehicle)">
-                    @if (vehicle.id && vehiclePhotos[vehicle.id]) {
-                    <img [src]="vehiclePhotos[vehicle.id!]" alt="Vehículo" />
+                <button type="button" class="vehicle-photo" [class.dimmed]="photoDimmed(vehicle)"
+                    [disabled]="!canManagePhotos" [attr.aria-label]="photoLabel(vehicle)"
+                    (click)="changeVehiclePhoto(vehicle)">
+                    @if (photoSrc(vehicle); as src) {
+                    <img [src]="src" [alt]="photoAlt(vehicle)" (error)="photoUnavailable(vehicle)" />
+                    } @else if (vehicle.id && photoLoading[vehicle.id]) {
+                    <ion-skeleton-text class="photo-skeleton" [animated]="!reducedMotion"></ion-skeleton-text>
                     } @else {
-                    <ion-icon name="car-outline"></ion-icon>
+                    <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
                     }
-                    <div class="photo-edit">
-                        <ion-icon name="camera-outline"></ion-icon>
-                    </div>
-                </div>
+                    @switch (photoPhase(vehicle)) {
+                    @case ('uploading') {
+                    <span class="photo-badge"><ion-spinner name="crescent" aria-hidden="true"></ion-spinner></span>
+                    }
+                    @case ('failed') {
+                    <span class="photo-badge warning"><ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon></span>
+                    }
+                    @case (null) {
+                    @if (canManagePhotos) {
+                    <span class="photo-edit"><ion-icon name="camera-outline" aria-hidden="true"></ion-icon></span>
+                    }
+                    }
+                    @default {
+                    <span class="photo-badge"><ion-icon name="time-outline" aria-hidden="true"></ion-icon></span>
+                    }
+                    }
+                </button>
                 <div class="vehicle-info">
                     <div class="vehicle-plate">{{ vehicle.plate }}</div>
+                    <p class="vehicle-photo-status" aria-live="polite">
+                        @if (photoStatusText(vehicle); as status) {
+                        {{ status }}@if (photoPhase(vehicle) === 'uploading') { {{ photoProgress(vehicle) }}%}
+                        }
+                    </p>
+                    @if (canRetryPhoto(vehicle)) {
+                    <ion-button class="photo-retry" fill="clear" size="small" (click)="retryVehiclePhoto(vehicle)">{{ tr('vehiclePhoto.action.retry') }}</ion-button>
+                    }
                     <div class="vehicle-details">
                         @if (vehicle.make || vehicle.model) {
                         <span>{{ vehicle.make }} {{ vehicle.model }}</span>
@@ -82,7 +107,10 @@
             </div>
             }
 
-            <ion-button expand="block" fill="outline" (click)="addVehicle()">
+            @if (vehicleLimitReached) {
+            <p class="hint vehicle-limit">{{ tr('vehicle.limitReached', { max: maxVehicles }) }}</p>
+            }
+            <ion-button class="add-vehicle" expand="block" fill="outline" [disabled]="vehicleLimitReached" (click)="addVehicle()">
                 <ion-icon name="add-outline" slot="start"></ion-icon>
                 Agregar Vehículo (Opcional)
             </ion-button>
