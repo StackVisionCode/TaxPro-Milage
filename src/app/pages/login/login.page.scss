@@ -507,3 +507,7 @@ ion-spinner {
 .notice-banner ion-icon { font-size: 1.25rem; flex-shrink: 0; color: var(--taxpro-accent); }
 .forgot-link { display: block; margin: 12px auto 0; padding: 4px; background: none; border: none; font-size: 0.875rem; font-weight: 600; color: var(--taxpro-accent); }
 .forgot-hint { margin: 2px 0 0; font-size: 12px; text-align: center; color: var(--taxpro-text-secondary); }
+.company-card.unavailable { opacity: 0.6; }
+.company-status { margin: 2px 0 0; font-size: 0.75rem; font-weight: 600; color: var(--taxpro-text-secondary); }
+.access-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -8px 0 16px; }
+.access-actions button { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--taxpro-accent); background: none; font-size: 0.8125rem; font-weight: 600; color: var(--taxpro-accent); }

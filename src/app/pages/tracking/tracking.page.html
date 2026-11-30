@@ -3,11 +3,7 @@
      ============================================================ -->
 
 <ion-content class="tracking-content" [fullscreen]="true">
-  @if (pendingSync() > 0) {
-    <div class="sync-status" role="status">Sincronizacion pendiente: {{ pendingSync() }} operaciones.
-      @if (syncError()) { <p>{{ syncError() }}</p> }
-    </div>
-  }
+  <app-access-banner class="tracking-access-banner"></app-access-banner>
 
   <!-- ============================================================
        MAPA DE GOOGLE - Fondo Pantalla Completa

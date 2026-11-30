@@ -9,6 +9,7 @@ interface RefreshResponse {
   accessToken: string;
   refreshToken: string;
   expiresInSeconds: number;
+  sessionExpiresAtUtc?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -34,7 +35,7 @@ export class CustomerSessionRefreshService {
         tap((tokens) => {
           if (this.tokenService.refreshToken !== refreshToken)
             throw new Error('La cuenta cambio durante la renovacion de sesion.');
-          this.tokenService.setTokens(tokens.accessToken, tokens.refreshToken);
+          this.tokenService.setTokens(tokens.accessToken, tokens.refreshToken, tokens.sessionExpiresAtUtc ?? null);
         }),
         map((tokens) => tokens.accessToken),
         finalize(() => {

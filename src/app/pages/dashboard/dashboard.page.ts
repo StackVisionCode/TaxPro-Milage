@@ -68,6 +68,7 @@ import { environment } from '../../../environments/environment';
 import { CustomerTokenService } from '../../services/customer-token.service';
 import { TrackingApiService } from '../../services/tracking-api.service';
 import { Preferences } from '@capacitor/preferences';
+import { AppAccessBannerComponent } from '../../components/app-access-banner/app-access-banner.component';
 
 // Registrar componentes de Chart.js
 Chart.register(...registerables);
@@ -90,6 +91,7 @@ Chart.register(...registerables);
     IonButton,
     IonSkeletonText,
     IonChip,
+    AppAccessBannerComponent,
   ],
   templateUrl: './dashboard.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,

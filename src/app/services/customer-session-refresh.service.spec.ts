@@ -42,6 +42,13 @@ describe('Account-scoped session refresh', () => {
     expect(requests[1].request.body.refreshToken).toBe('account-b-refresh');
     requests[0].flush({ accessToken: 'a-access', refreshToken: 'a-next' });
     requests[1].flush({ accessToken: 'b-access', refreshToken: 'b-next' });
-    expect(tokens.setTokens).toHaveBeenCalledOnceWith('b-access', 'b-next');
+    expect(tokens.setTokens).toHaveBeenCalledOnceWith('b-access', 'b-next', null);
+  });
+  it('keeps the absolute end of the mobile session that the refresh returns', () => {
+    service.refreshAccessToken().subscribe();
+    http
+      .expectOne((r) => r.url.endsWith('/auth/mobile/refresh'))
+      .flush({ accessToken: 'a', refreshToken: 'r', sessionExpiresAtUtc: '2027-02-28T10:00:00Z' });
+    expect(tokens.setTokens).toHaveBeenCalledOnceWith('a', 'r', '2027-02-28T10:00:00Z');
   });
 });

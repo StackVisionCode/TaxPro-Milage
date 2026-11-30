@@ -566,3 +566,4 @@
 // Keep telemetry readable over the map in every theme.
 .stats-row .stat-item { background: linear-gradient(135deg, #0f172a, #1e293b); color: #fff; border: 1px solid #334155; }
 .stats-row .stat-label { color: #cbd5e1; }
+.tracking-access-banner { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 0; right: 0; z-index: 20; }

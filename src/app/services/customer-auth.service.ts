@@ -30,6 +30,8 @@ import {
   ITakeoverResponse,
 } from '../models/customer-login.interface';
 import { CustomerTokenService } from './customer-token.service';
+import { ApplicationAccessStore } from './application-access';
+import { setAppLanguage } from '../i18n/app-messages';
 import { interpretLoginResponse, MfaSetupRequiredError, PasswordChangeRequiredError } from './customer-login-outcome';
 import { QuickSignInDisabledError, renewQuickSignIn } from './session-end';
 import { SessionEndService } from './session-end.service';
@@ -57,6 +59,7 @@ export class CustomerAuthService implements OnDestroy {
   private trackingService : GpsTrackingService = inject(GpsTrackingService);
   private router = inject(Router);
   private injector = inject(Injector);
+  private applicationAccess = inject(ApplicationAccessStore);
 
   public currentCustomerSubject = new BehaviorSubject<ICustomerProfile | null>(null);
   currentCustomer$ = this.currentCustomerSubject.asObservable();
@@ -123,7 +126,8 @@ export class CustomerAuthService implements OnDestroy {
 
           this.customerTokenService.setTokens(
             tokens.accessToken,
-            tokens.refreshToken
+            tokens.refreshToken,
+            tokens.sessionExpiresAtUtc ?? null
           );
           return this.loadCustomerProfile().pipe(map(() => true));
         })
@@ -147,7 +151,7 @@ export class CustomerAuthService implements OnDestroy {
       return of(response);
     }
 
-    this.customerTokenService.setTokens(outcome.accessToken, outcome.refreshToken);
+    this.customerTokenService.setTokens(outcome.accessToken, outcome.refreshToken, response.sessionExpiresAtUtc ?? null);
     return this.loadCustomerProfile().pipe(map(() => response));
   }
 
@@ -190,6 +194,8 @@ export class CustomerAuthService implements OnDestroy {
             permissions: response.permissions,
             timeZoneId: response.timeZoneId,
           };
+          setAppLanguage(response.language);
+          this.applicationAccess.set(response.applicationAccess);
           this.currentCustomerSubject.next(customer);
           this.injector.get(SessionEndService).rememberOffice(response.tenant?.subDomain);
           return customer;
@@ -241,6 +247,7 @@ export class CustomerAuthService implements OnDestroy {
   private clearInMemoryState(): void {
     this.customerTokenService.removeTokens();
     this.currentCustomerSubject.next(null);
+    this.applicationAccess.clear();
 
     // Limpiar cache de trips si existe
     if (this.tripService) {
@@ -398,6 +405,7 @@ export class CustomerAuthService implements OnDestroy {
     keysToRemove.forEach((key) => localStorage.removeItem(key));
     this.customerTokenService.removeTokens();
     this.currentCustomerSubject.next(null);
+    this.applicationAccess.clear();
   }
 
   /**

@@ -1,5 +1,7 @@
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MobileTripSyncService } from '../../services/mobile-trip-sync.service';
+import { ApplicationAccessStore, mobileAccessRejection, captureBlockedMessage } from '../../services/application-access';
+import { AppAccessBannerComponent } from '../../components/app-access-banner/app-access-banner.component';
 import { firstValueFrom } from 'rxjs';
 import { TripService } from '../../services/trip.service';
 /**
@@ -85,6 +87,7 @@ import { environment } from '../../../environments/environment';
   selector: 'app-tracking',
   standalone: true,
   imports: [
+    AppAccessBannerComponent,
     FormsModule,
     IonContent,
     IonButton,
@@ -160,6 +163,7 @@ export class TrackingPage implements OnInit, OnDestroy {
 
   private tripsApi = inject(TripService);
   private syncQueue=inject(MobileTripSyncService);
+  private applicationAccess = inject(ApplicationAccessStore);
   readonly pendingSync=toSignal(this.syncQueue.pendingCount$, {initialValue:0});
   readonly syncError=toSignal(this.syncQueue.error$, {initialValue:null});
   private officeRate: number|null = null;
@@ -464,6 +468,12 @@ export class TrackingPage implements OnInit, OnDestroy {
       this.showNotification('Selecciona un propósito para el viaje', 'warning');
       return;
     }
+    // En gracia o sin acceso no se inician viajes nuevos; lo ya grabado sigue sincronizando.
+    const blocked = this.applicationAccess.captureBlockedMessage();
+    if (blocked) {
+      this.showNotification(blocked, 'warning');
+      return;
+    }
 
     this.isStartingTracking.set(true);
 
@@ -486,7 +496,7 @@ export class TrackingPage implements OnInit, OnDestroy {
     } catch (error: any) {
       console.error('❌ Error iniciando tracking:', error);
       this.showNotification(
-        error.message || 'Error al iniciar el tracking',
+        captureBlockedMessage(mobileAccessRejection(error)) || error.message || 'Error al iniciar el tracking',
         'danger'
       );
     } finally {
