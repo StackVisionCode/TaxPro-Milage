@@ -1,3 +1,4 @@
+import { isEmbedded, postToHost } from './embedded-host';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subject, filter, map } from 'rxjs';
 import type { Socket } from 'socket.io-client';
@@ -61,6 +62,11 @@ export class CommunicationRealtimeService {
     return key;
   }
   private async renew() {
+    // Incrustada en la app de iPhone la sesión la renueva la app nativa, que entrega el token nuevo.
+    if (isEmbedded()) {
+      postToHost({ type: 'needToken' });
+      return;
+    }
     try {
       await firstValueFrom(this.refresh.refreshAccessToken());
     } catch {

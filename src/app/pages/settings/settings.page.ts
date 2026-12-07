@@ -8,18 +8,16 @@
 import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonContent,
-  IonList,
-  IonItem,
-  IonLabel,
   IonIcon,
   AlertController,
   ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  arrowBackOutline,
   personOutline,
   walletOutline,
   colorPaletteOutline,
@@ -61,10 +59,8 @@ interface SettingsSection {
   standalone: true,
   imports: [
     FormsModule,
+    RouterLink,
     IonContent,
-    IonList,
-    IonItem,
-    IonLabel,
     IonIcon,
   ],
   templateUrl: './settings.page.html',
@@ -137,6 +133,7 @@ export class SettingsPage implements OnInit {
 
   constructor() {
     addIcons({
+      arrowBackOutline,
       personOutline,
       walletOutline,
       colorPaletteOutline,

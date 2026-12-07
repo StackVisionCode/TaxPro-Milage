@@ -24,28 +24,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
-  IonButtons,
   IonBackButton,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardContent,
-  IonList,
-  IonItem,
-  IonLabel,
   IonIcon,
-  IonButton,
-  IonChip,
-  IonSpinner,
   IonTextarea,
   IonSelect,
   IonSelectOption,
-  IonGrid,
-  IonRow,
-  IonCol,
   AlertController,
   ToastController,
   LoadingController,
@@ -71,15 +54,17 @@ import {
   mapOutline,
   ellipsisVertical,
   alertCircleOutline,
+  arrowBackOutline,
 } from 'ionicons/icons';
 
 import { TripService } from '../../services/trip.service';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 import { Trip, TripPurpose, GpsPoint } from '../../models/interfaces';
 import { Share } from '@capacitor/share';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { environment } from '../../../environments/environment';
-import { LngLatBounds, Map, Marker } from 'mapbox-gl/esm';
+import { LngLatBounds, Map, Marker } from '../../shared/mapbox';
 
 @Component({
   selector: 'app-trip-detail',
@@ -88,28 +73,12 @@ import { LngLatBounds, Map, Marker } from 'mapbox-gl/esm';
     CommonModule,
     FormsModule,
     IonContent,
-    IonHeader,
-    IonTitle,
-    IonToolbar,
-    IonButtons,
     IonBackButton,
-    IonCard,
-    IonCardHeader,
-    IonCardTitle,
-    IonCardContent,
-    IonList,
-    IonItem,
-    IonLabel,
     IonIcon,
-    IonButton,
-    IonChip,
-    IonSpinner,
     IonTextarea,
     IonSelect,
     IonSelectOption,
-    IonGrid,
-    IonRow,
-    IonCol,
+    InfinityLoaderComponent,
   ],
   templateUrl: './trip-detail.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -172,6 +141,7 @@ export class TripDetailPage implements OnInit, OnDestroy {
       mapOutline,
       ellipsisVertical,
       alertCircleOutline,
+      arrowBackOutline,
     });
   }
 
@@ -263,7 +233,7 @@ export class TripDetailPage implements OnInit, OnDestroy {
         source: 'trip-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#3182ce',
+          'line-color': '#1466ff',
           'line-opacity': 1,
           'line-width': 4,
         },

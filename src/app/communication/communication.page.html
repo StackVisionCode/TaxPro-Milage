@@ -1,0 +1,899 @@
+@if(viewerImage(); as image){
+<div class="image-viewer" role="dialog" aria-label="Imagen" (click)="viewerImage.set(null)">
+  <img [src]="image" alt="" />
+  <button type="button" class="v2-glass-btn image-viewer__close" aria-label="Cerrar">
+    <ion-icon name="close-outline" aria-hidden="true" />
+  </button>
+</div>
+}
+<ion-content class="v2-content" [fullscreen]="true">
+  <main class="v2-page" [class.is-thread]="section() === 'chat' && !!selected()">
+    @if(showChrome()){
+    <div class="top">
+      <ion-back-button class="back" defaultHref="/tabs/dashboard" text="" icon="arrow-back" aria-label="Volver" />
+      <div class="top__actions">
+        @if(section() === 'chat' && canStartChat()){
+        <button type="button" class="v2-glass-btn" aria-label="Nuevo mensaje" (click)="openComposer()">
+          <ion-icon name="create-outline" aria-hidden="true" />
+        </button>
+        }
+        <button type="button" class="v2-glass-btn" aria-label="Actualizar" (click)="refresh()">
+          <ion-icon name="refresh-outline" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+    <header class="v2-header">
+      <div class="v2-header__text">
+        <h1 class="v2-title">
+          @switch(section()){ @case('calls'){Llamadas} @case('meetings'){Reuniones}
+          @case('notifications'){Notificaciones} @default{Mensajes} }
+        </h1>
+        <p class="v2-subtitle">
+          {{ subtitle() }}
+          <span class="connection" role="status" [class.is-on]="realtime.connected()"
+            >· {{ realtime.connected() ? 'Conectado' : 'Conectando…' }}</span
+          >
+        </p>
+      </div>
+    </header>
+    <nav class="v2-chips" aria-label="Comunicaciones">
+      @for(item of sections; track item.id){
+      <button
+        type="button"
+        class="v2-chip"
+        [class.is-active]="section() === item.id"
+        [class.selected]="section() === item.id"
+        [attr.aria-current]="section() === item.id ? 'page' : null"
+        (click)="select(item.id)"
+      >
+        {{ item.title }}
+      </button>
+      }
+    </nav>
+    } @if(error()){
+    <p role="alert" class="v2-banner error">
+      <ion-icon name="alert-circle-outline" aria-hidden="true" /><span>{{ error() }}</span>
+      <button type="button" class="banner-close" aria-label="Cerrar el aviso" (click)="error.set(null)">
+        <ion-icon name="close-outline" aria-hidden="true" />
+      </button>
+    </p>
+    }
+    <ng-template #contactList>
+      <div class="v2-list-card" role="list" aria-label="Personas a las que puedes escribir">
+        @for(person of office(); track person.userId){
+        <div role="listitem">
+          <button
+            type="button"
+            class="v2-row contact"
+            [class.is-opening]="openingContact() === person.userId"
+            [disabled]="!!openingContact()"
+            [attr.aria-label]="'Escribir a ' + person.displayName + ', ' + relationLabel(person)"
+            (click)="startChat(person)"
+          >
+            @if(person.avatarFileId && contactPhotos()[person.avatarFileId]; as photo){
+            <img class="contact__photo" [src]="photo" alt="" />
+            }@else{
+            <span
+              class="v2-tile round"
+              [class.mint]="person.relation === 'team'"
+              [class.lilac]="person.relation === 'office'"
+              aria-hidden="true"
+              >{{ initials(person.displayName) }}</span
+            >
+            }
+            <span class="v2-row__body">
+              <strong class="v2-row__title">{{ person.displayName || 'Tu oficina' }}</strong>
+              <span class="v2-row__meta">{{ relationLabel(person) }}</span>
+            </span>
+            <span class="v2-row__right">
+              @if(openingContact() === person.userId){
+              <app-infinity-loader [size]="28" aria-hidden="true" />
+              }@else if(failedContact() === person.userId){
+              <span class="v2-row__note primary">Reintentar</span>
+              }@else{
+              <ion-icon class="contact__go" name="chevron-forward-outline" aria-hidden="true" />
+              }
+            </span>
+          </button>
+        </div>
+        }
+      </div>
+    </ng-template>
+
+    <!-- ======================= CHAT ======================= -->
+    @if(section() === 'chat'){ @if(access().chat !== 'available'){
+    <div class="v2-card">
+      <div class="v2-empty">
+        <ion-icon name="lock-closed-outline" aria-hidden="true" />
+        <h3>Mensajes no disponible</h3>
+        <p>
+          {{
+            access().chat === 'noPlan'
+              ? 'Tu oficina no tiene activados los mensajes. Comunícate con ella por sus canales habituales.'
+              : 'Tu oficina no ha activado los mensajes para tu cuenta. Pídele que te dé acceso.'
+          }}
+        </p>
+      </div>
+    </div>
+    }@else if(composing() && !selected()){
+    <div class="top">
+      <button type="button" class="v2-glass-btn" aria-label="Volver" (click)="closeComposer()">
+        <ion-icon name="arrow-back" aria-hidden="true" />
+      </button>
+    </div>
+    <header class="v2-header">
+      <div class="v2-header__text">
+        <h1 class="v2-title">Nuevo mensaje</h1>
+        <p class="v2-subtitle">¿A quién quieres escribir?</p>
+      </div>
+    </header>
+    <section class="v2-section">
+      @if(contactsState() === 'loading' && !office().length){
+      <div class="skeleton-list" role="status" aria-label="Cargando contactos">
+        <div class="v2-skeleton"></div>
+        <div class="v2-skeleton"></div>
+        <div class="v2-skeleton"></div>
+      </div>
+      }@else if(contactsState() === 'error' && !office().length){
+      <div class="v2-empty">
+        <ion-icon name="alert-circle-outline" aria-hidden="true" />
+        <p>No pudimos cargar tus contactos.</p>
+        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="loadContacts()">Reintentar</button>
+      </div>
+      }@else if(!office().length){
+      <div class="v2-empty">
+        <ion-icon name="people-outline" aria-hidden="true" />
+        <h3>Nadie disponible todavía</h3>
+        <p>Tu oficina se pondrá en contacto contigo.</p>
+      </div>
+      }@else{
+      <ng-container [ngTemplateOutlet]="contactList" />
+      <p class="hint">Solo aparecen las personas de tu oficina a las que puedes escribir.</p>
+      }
+    </section>
+    }@else if(!selected()){
+    <!-- ---------- Lista de conversaciones ---------- -->
+    <label class="v2-search">
+      <ion-icon name="search-outline" aria-hidden="true" />
+      <input
+        type="search"
+        name="chatSearch"
+        aria-label="Buscar conversaciones"
+        placeholder="Buscar conversaciones"
+        autocomplete="off"
+        [ngModel]="chatSearch()"
+        (ngModelChange)="chatSearch.set($event)"
+      />
+      @if(chatSearch()){
+      <button type="button" class="search-clear" aria-label="Borrar la búsqueda" (click)="chatSearch.set('')">
+        <ion-icon name="close-outline" aria-hidden="true" />
+      </button>
+      }
+    </label>
+    @if(!realtime.connected() && chatsLoaded()){
+    <p class="v2-banner info" role="status">
+      Reconectando con tu oficina… Los mensajes nuevos aparecerán al volver la conexión.
+    </p>
+    } @if(chatsError(); as message){
+    <p role="alert" class="v2-banner">
+      <ion-icon name="alert-circle-outline" aria-hidden="true" /><span>{{ message }}</span>
+    </p>
+    <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="refresh()">Reintentar</button>
+    }
+    <section class="v2-section">
+      <h2 class="v2-section-title">Conversaciones</h2>
+      @if(!chats().length && (!chatsLoaded() || busy())){
+      <div class="skeleton-list" role="status" aria-label="Cargando conversaciones">
+        <div class="v2-skeleton"></div>
+        <div class="v2-skeleton"></div>
+        <div class="v2-skeleton"></div>
+      </div>
+      }@else if(!chats().length){ @if(!chatsError()){
+      <div class="v2-card">
+        <div class="v2-empty">
+          <ion-icon name="chatbubbles-outline" aria-hidden="true" />
+          <h3>Aún no tienes conversaciones</h3>
+          <p>
+            {{
+              canStartChat() && office().length
+                ? 'Escríbele a tu oficina desde «Mi oficina».'
+                : 'Tu oficina inicia las conversaciones nuevas. Aparecerán aquí.'
+            }}
+          </p>
+        </div>
+      </div>
+      } }@else if(!filteredChats().length){
+      <div class="v2-card">
+        <div class="v2-empty">
+          <ion-icon name="search-outline" aria-hidden="true" />
+          <h3>Sin resultados</h3>
+          <p>Ninguna conversación coincide con «{{ chatSearch().trim() }}».</p>
+        </div>
+      </div>
+      }@else{
+      <div class="v2-list-card">
+        @for(chat of filteredChats(); track chat.id){ @let online = chatPresence(chat);
+        <button type="button" class="v2-row conversation" (click)="open(chat)">
+          <span class="avatar" aria-hidden="true">
+            @if(chat.kind === 'Group'){
+            <span class="v2-tile round lilac"><ion-icon name="people-outline" /></span>
+            }@else{
+            <span class="v2-tile round">{{ initials(title(chat)) }}</span>
+            } @if(online){<i class="presence" [class]="online"></i>}
+          </span>
+          <span class="v2-row__body">
+            <span class="conversation__name">
+              <strong class="v2-row__title" [class.is-read]="!chat.unreadCount">{{ title(chat) }}</strong>
+              @if(chat.isMuted){
+              <ion-icon class="conversation__muted" name="notifications-off-outline" aria-label="Silenciada" />
+              }
+            </span>
+            <span class="v2-row__meta clamp" [class.is-unread]="chat.unreadCount > 0">{{
+              previews()[chat.id] || roleLine(chat)
+            }}</span>
+          </span>
+          <span class="v2-row__right">
+            @if(chat.lastMessageAtUtc){<span class="time">{{ when(chat.lastMessageAtUtc) }}</span>}
+            @if(chat.unreadCount > 0){
+            <span class="v2-row__note primary">{{ unreadLabel(chat.unreadCount) }}</span>
+            }
+          </span>
+        </button>
+        }
+      </div>
+      } @if(hasMoreChats()){
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="moreChats()">Más conversaciones</button>
+      }
+    </section>
+    @if(office().length){
+    <section class="v2-section">
+      <h2 class="v2-section-title">Mi oficina</h2>
+      <div class="v2-list-card">
+        @for(person of office(); track person.userId){ @let state = presenceClass(person.userId);
+        <div class="v2-row">
+          <span class="avatar" aria-hidden="true">
+            @if(person.avatarFileId && contactPhotos()[person.avatarFileId]; as photo){
+            <img class="contact__photo" [src]="photo" alt="" />
+            }@else{
+            <span class="v2-tile round" [class.mint]="person.relation === 'team'" [class.lilac]="person.relation === 'office'">{{
+              initials(person.displayName)
+            }}</span>
+            } @if(state){<i class="presence" [class]="state"></i>}
+          </span>
+          <span class="v2-row__body">
+            <strong class="v2-row__title">{{ person.displayName || 'Tu oficina' }}</strong>
+            <span class="v2-row__meta">{{ relationLabel(person) }}</span>
+          </span>
+          @if(canStartChat() || hasChatWith(person.userId)){
+          <button
+            type="button"
+            class="round-btn"
+            [attr.aria-label]="'Enviar mensaje a ' + person.displayName"
+            [disabled]="!!openingContact()"
+            (click)="startChat(person)"
+          >
+            @if(openingContact() === person.userId){<app-infinity-loader [size]="24" aria-hidden="true" />}@else{
+            <ion-icon name="chatbubble-outline" aria-hidden="true" />}
+          </button>
+          } @if(access().canAudioCall){
+          <button
+            type="button"
+            class="round-btn"
+            [attr.aria-label]="'Llamar a ' + person.displayName"
+            (click)="dial(person.userId, person.displayName, 'Audio')"
+          >
+            <ion-icon name="call-outline" aria-hidden="true" />
+          </button>
+          }
+        </div>
+        }
+      </div>
+    </section>
+    } @if(chats().length){
+    <p class="hint">
+      {{ canStartChat() ? 'Tu oficina ve todas las conversaciones.' : 'Tu oficina inicia las conversaciones nuevas.' }}
+    </p>
+    } }@else{
+    <!-- ---------- Hilo ---------- -->
+    @let chat = selected()!;
+    <div class="thread-head">
+      <button type="button" class="v2-glass-btn" aria-label="Volver" (click)="closeChat()">
+        <ion-icon name="arrow-back" aria-hidden="true" />
+      </button>
+      @if(chat.kind === 'Group'){
+      <span class="v2-tile round lilac" aria-hidden="true"><ion-icon name="people-outline" /></span>
+      }@else{
+      <span class="v2-tile round" aria-hidden="true">{{ initials(title(chat)) }}</span>
+      }
+      <div class="thread-head__text">
+        <h2>{{ title(chat) }}</h2>
+        <span role="status" [class]="peerDot()">{{ peerStatus() }}</span>
+      </div>
+      @if(peer(); as p){ @if(access().canAudioCall){
+      <button type="button" class="v2-glass-btn" aria-label="Llamada de audio" (click)="dial(p.userId, p.displayName, 'Audio')">
+        <ion-icon name="call-outline" aria-hidden="true" />
+      </button>
+      } @if(access().canVideoCall){
+      <button type="button" class="v2-glass-btn" aria-label="Videollamada" (click)="dial(p.userId, p.displayName, 'Video')">
+        <ion-icon name="videocam-outline" aria-hidden="true" />
+      </button>
+      } }
+      <button
+        type="button"
+        class="v2-glass-btn"
+        aria-label="Más opciones"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="threadMenu()"
+        (click)="threadMenu.set(!threadMenu())"
+      >
+        <ion-icon name="ellipsis-horizontal" aria-hidden="true" />
+      </button>
+      @if(threadMenu()){
+      <div class="thread-menu" role="menu">
+        <button type="button" role="menuitem" (click)="openSearch()">
+          <ion-icon name="search-outline" aria-hidden="true" />Buscar en la conversación
+        </button>
+        <button type="button" role="menuitem" (click)="threadMenu.set(false); infoOpen.set(true)">
+          <ion-icon name="information-circle-outline" aria-hidden="true" />Información
+        </button>
+      </div>
+      }
+    </div>
+    @if(searching()){
+    <!-- ---------- Buscar en la conversación ---------- -->
+    <div class="thread-search">
+      <label class="v2-search">
+        <ion-icon name="search-outline" aria-hidden="true" />
+        <input
+          type="search"
+          name="messageSearch"
+          aria-label="Buscar mensajes y notas de voz"
+          placeholder="Buscar mensajes y notas de voz"
+          autocomplete="off"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchMessages($event)"
+        />
+      </label>
+      <button type="button" class="text-btn" (click)="closeSearch()">Cerrar</button>
+    </div>
+    @if(searchError(); as message){
+    <p role="alert" class="v2-banner">{{ message }}</p>
+    }@else if(searchBusy()){
+    <div class="skeleton-list" role="status" aria-label="Buscando">
+      <div class="v2-skeleton"></div>
+      <div class="v2-skeleton"></div>
+    </div>
+    }@else if(searchQuery().trim().length < 2){
+    <p class="hint left">Escribe al menos 2 letras.</p>
+    }@else if(!searchResults().length){
+    <div class="v2-card">
+      <div class="v2-empty">
+        <ion-icon name="search-outline" aria-hidden="true" />
+        <h3>Sin resultados</h3>
+        <p>Ningún mensaje coincide con «{{ searchQuery().trim() }}».</p>
+      </div>
+    </div>
+    }@else{
+    <div class="v2-list-card">
+      @for(result of searchResults(); track result.id){
+      <button type="button" class="v2-row result" (click)="jumpTo(result)">
+        <span class="v2-row__body">
+          <span class="result__head">
+            <strong>{{ result.senderId === me() ? 'Tú' : result.senderDisplayName }}</strong>
+            <span class="time">{{ when(result.createdAtUtc) }}</span>
+          </span>
+          <span class="v2-row__meta clamp3">{{ summary(result) }}</span>
+        </span>
+      </button>
+      }
+    </div>
+    } }@else{ @let items = threadItems(); @if(hasOlder() && items.length){ @if(loadingOlder()){
+    <div class="more" role="status" aria-label="Cargando mensajes anteriores">
+      <app-infinity-loader [size]="28" aria-hidden="true" />
+    </div>
+    }@else{
+    <button type="button" class="pill-btn" (click)="older()">
+      <ion-icon name="chevron-up-outline" aria-hidden="true" />Ver mensajes anteriores
+    </button>
+    } }
+    <div class="messages" aria-live="polite">
+      @if(!items.length){ @if(threadLoading()){
+      <div class="thread-skeleton" role="status" aria-label="Cargando mensajes">
+        <div class="v2-skeleton a"></div>
+        <div class="v2-skeleton b"></div>
+        <div class="v2-skeleton c"></div>
+      </div>
+      }@else if(threadError(); as message){
+      <p role="alert" class="v2-banner">
+        <ion-icon name="alert-circle-outline" aria-hidden="true" /><span>{{ message }}</span>
+      </p>
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="open(chat)">Reintentar</button>
+      }@else{
+      <div class="v2-empty">
+        <ion-icon name="chatbubble-outline" aria-hidden="true" />
+        <h3>Aún no hay mensajes</h3>
+        @if(!block()){
+        <p>Escribe el primero.</p>
+        }
+      </div>
+      } } @for(item of items; track item.key){ @if(item.type === 'day'){
+      <span class="day" role="heading" aria-level="3">{{ item.label }}</span>
+      }@else if(item.type === 'pending'){ @let waiting = item.pending;
+      <div class="msg mine">
+        <div class="bubble pending" [class.failed]="!!waiting.failed">
+          @if(waiting.text){
+          <p class="bubble__text pre">{{ waiting.text }}</p>
+          }@else{
+          <p class="bubble__text">
+            <ion-icon [name]="waiting.audioDurationMs ? 'mic-outline' : 'attach-outline'" aria-hidden="true" />
+            {{ waiting.audioDurationMs ? 'Nota de voz' : waiting.fileName || 'Archivo adjunto' }}
+          </p>
+          } @if(!waiting.failed){<small class="foot">Enviando…</small>}
+        </div>
+        @if(waiting.failed){
+        <p class="pending__error" role="alert">{{ waiting.failed }}</p>
+        <div class="pending__actions">
+          <button type="button" class="text-btn muted" (click)="discard(waiting)">Descartar</button>
+          <button type="button" class="text-btn" (click)="retry(waiting)">Reintentar</button>
+        </div>
+        }
+      </div>
+      }@else{ @let message = item.message; @if(message.kind === 'System'){ @let note = systemNote(message);
+      <div class="system-note" [class.missed]="note.missed" [attr.id]="'msg-' + message.id">
+        <span class="system-note__text"
+          ><ion-icon [name]="note.icon" aria-hidden="true" />{{ note.text }} · {{ hour(message.createdAtUtc) }}</span
+        >
+        @if(note.call && peer() && access().canAudioCall){
+        <button type="button" class="system-note__action" (click)="callBack(note.call)">
+          <ion-icon [name]="note.call === 'Video' ? 'videocam' : 'call'" aria-hidden="true" />{{
+            note.missed ? 'Devolver llamada' : 'Volver a llamar'
+          }}
+        </button>
+        } @if(message.attachmentFileId && !message.isDeleted){
+        <button
+          type="button"
+          class="text-btn"
+          [disabled]="loadingAttachment() === message.attachmentFileId"
+          (click)="openAttachment(message)"
+        >
+          @if(loadingAttachment() === message.attachmentFileId){<app-infinity-loader [size]="24" aria-hidden="true" />}Ver
+          transcripción
+        </button>
+        }
+      </div>
+      }@else{ @let mine = message.senderId === me();
+      <div class="msg" [class.mine]="mine" [class.highlight]="highlighted() === message.id" [attr.id]="'msg-' + message.id">
+        @if(item.showSender){<span class="msg__sender">{{ message.senderDisplayName }}</span>}
+        <span class="sr-only">{{ mine ? 'Tú' : message.senderDisplayName }}:</span>
+        @if(message.isDeleted){
+        <div class="bubble deleted"><p class="bubble__text">Mensaje eliminado</p></div>
+        <small class="foot out">{{ hour(message.createdAtUtc) }}</small>
+        }@else{
+        <div
+          class="msg__content"
+          tabindex="0"
+          aria-haspopup="dialog"
+          [attr.aria-label]="'Opciones del mensaje: ' + summary(message)"
+          (contextmenu)="openActions(message, $event)"
+          (pointerdown)="pressStart(message)"
+          (pointerup)="pressEnd()"
+          (pointerleave)="pressEnd()"
+          (pointercancel)="pressEnd()"
+          (keydown.enter)="actionsByKey(message, $event)"
+        >
+          @if(item.voice){ @let player = voice();
+          <div class="voice">
+            <div class="voice__row">
+              <button
+                type="button"
+                class="voice__play"
+                [attr.aria-label]="player.id === message.id && player.playing ? 'Pausar nota de voz' : 'Reproducir nota de voz'"
+                (click)="toggleVoice(message)"
+              >
+                @if(player.id === message.id && player.loading){
+                <app-infinity-loader [size]="24" [light]="true" aria-hidden="true" />
+                }@else{
+                <ion-icon [name]="player.id === message.id && player.playing ? 'pause' : 'play'" aria-hidden="true" />
+                }
+              </button>
+              <span class="voice__wave" aria-hidden="true">
+                @for(bar of item.bars; track $index){
+                <i
+                  [style.height.%]="bar * 100"
+                  [class.played]="player.id === message.id && $index / item.bars.length < player.progress"
+                ></i>
+                }
+              </span>
+              <span class="voice__time">{{ voiceTime(message) }}</span>
+            </div>
+            @if(player.id === message.id && player.error){
+            <p class="voice__error" role="alert">{{ player.error }}</p>
+            } @switch(message.transcriptState){ @case('Ready'){ @if(message.transcriptText){
+            <p class="voice__transcript">{{ message.transcriptText }}</p>
+            } } @case('Processing'){
+            <p class="voice__note">Transcribiendo…</p>
+            } @case('NotRequested'){
+            <button type="button" class="text-btn small" (click)="transcribe(message)">Transcribir</button>
+            } @case('Failed'){
+            <button type="button" class="text-btn small" (click)="transcribe(message)">
+              No se pudo transcribir. Reintentar
+            </button>
+            } }
+          </div>
+          <small class="foot out">
+            {{ hour(message.createdAtUtc) }}
+            @if(mine){· <span [class.seen]="receipt(message) === 'Visto'">{{ receipt(message) }}</span>}
+          </small>
+          }@else if(message.attachmentFileId){ @let fileId = message.attachmentFileId; @let media = attachmentMedia()[fileId];
+          @if(media?.kind === 'image'){
+          <button
+            type="button"
+            class="media-image"
+            [attr.aria-label]="'Ver imagen ' + attachmentName(fileId)"
+            (click)="viewerImage.set(media!.url)"
+          >
+            <img [src]="media!.url" alt="" />
+          </button>
+          }@else if(media?.kind === 'audio'){
+          <audio class="media-audio" controls preload="metadata" [src]="media!.url"></audio>
+          }@else if(media?.kind === 'video'){
+          <video class="media-video" controls playsinline preload="metadata" [src]="media!.url"></video>
+          }@else{
+          <button
+            type="button"
+            class="file"
+            [class.blocked]="attachmentBlocked(fileId)"
+            [disabled]="loadingAttachment() === fileId || !attachmentReady(fileId)"
+            (click)="openAttachment(message)"
+          >
+            <span class="v2-tile" [class]="attachmentBlocked(fileId) ? 'neutral' : 'rose'" aria-hidden="true"
+              ><ion-icon [name]="attachmentIcon(fileId)" /></span
+            ><span class="file__text"
+              ><span class="file__name">{{ attachmentName(fileId) }}</span
+              ><span class="file__meta">{{ attachmentHint(fileId) }}</span></span
+            >
+            @if(loadingAttachment() === fileId){
+            <app-infinity-loader [size]="28" aria-hidden="true" />
+            }@else if(attachmentReady(fileId)){
+            <ion-icon class="file__go" [name]="attachmentAction(fileId)" aria-hidden="true" />
+            }
+          </button>
+          } @if(message.body){
+          <p class="bubble__text plain">{{ message.body }}</p>
+          }
+          <small class="foot out">
+            {{ hour(message.createdAtUtc) }}
+            @if(mine){· <span [class.seen]="receipt(message) === 'Visto'">{{ receipt(message) }}</span>}
+          </small>
+          }@else{
+          <div class="bubble">
+            <p class="bubble__text">
+              @for(part of item.parts; track $index){ @if(part.url){
+              <a [href]="part.url" rel="noopener noreferrer" (click)="openLink($event, part.url)">{{ part.text }}</a>
+              }@else{
+              <span>{{ part.text }}</span>
+              } }
+            </p>
+            <small class="foot">
+              {{ hour(message.createdAtUtc) }}
+              @if(message.isEdited){·
+              <button
+                type="button"
+                class="foot__edited"
+                aria-label="editado: ver las versiones anteriores"
+                (click)="editsOf.set(message); $event.stopPropagation()"
+              >
+                editado
+              </button>
+              } @if(mine){· <span [class.seen]="receipt(message) === 'Visto'">{{ receipt(message) }}</span>}
+            </small>
+          </div>
+          }
+        </div>
+        @if(message.reactions?.length){
+        <div class="reactions">
+          @for(reaction of message.reactions; track reaction.emoji){ @let own = reaction.userIds.includes(me() ?? '');
+          <button
+            type="button"
+            class="reaction"
+            [class.own]="own"
+            [disabled]="!canReact()"
+            [attr.aria-pressed]="own"
+            [attr.aria-label]="'Reacción ' + reaction.emoji + ', ' + reaction.count + (own ? ', la tuya incluida' : '')"
+            (click)="react(message, reaction.emoji)"
+          >
+            <span aria-hidden="true">{{ reaction.emoji }}</span><span>{{ reaction.count }}</span>
+          </button>
+          }
+        </div>
+        } }
+      </div>
+      } } }
+    </div>
+    <!-- ---------- Compositor ---------- -->
+    <div class="dock">
+      @if(block(); as reason){
+      <p class="readonly"><ion-icon [name]="reason.icon" aria-hidden="true" />{{ reason.text }}</p>
+      }@else{
+      <p class="typing" role="status">{{ typingText() }}</p>
+      @if(editing(); as target){
+      <div class="edit-bar">
+        <ion-icon name="create-outline" aria-hidden="true" />
+        <span class="edit-bar__text"><strong>Editando mensaje</strong><span>{{ target.body }}</span></span>
+        <button type="button" class="composer-icon" aria-label="Cancelar edición" (click)="cancelEdit()">
+          <ion-icon name="close-outline" aria-hidden="true" />
+        </button>
+      </div>
+      } @if(uploading()){
+      <small class="sending" role="status"><app-infinity-loader [size]="28" aria-hidden="true" />Subiendo archivo…</small>
+      } @if(recorder.recording()){
+      <div class="record-bar">
+        <button type="button" class="composer-icon composer-attach danger" aria-label="Descartar la nota de voz" (click)="cancelVoice()">
+          <ion-icon name="trash-outline" aria-hidden="true" />
+        </button>
+        <span class="record-bar__status" role="status" aria-live="off">
+          <i [style.transform]="'scale(' + (1 + recorder.level() * 0.8) + ')'" aria-hidden="true"></i>
+          Grabando · {{ recordClock() }}
+        </span>
+        <button type="button" class="composer-send" aria-label="Enviar la nota de voz" (click)="sendVoice()">
+          <ion-icon name="send" aria-hidden="true" />
+        </button>
+      </div>
+      }@else{
+      <form class="chat-composer" (ngSubmit)="send()">
+        @if(attachmentMenu()){
+        <div class="composer-panel attachment-menu" role="group" aria-label="Tipos de adjuntos">
+          @for(option of attachmentTypes; track option.label){
+          <button
+            type="button"
+            (click)="filePicker.accept = option.accept; filePicker.click(); attachmentMenu.set(false)"
+            [disabled]="uploading()"
+          >
+            <span aria-hidden="true">{{ option.icon }}</span
+            >{{ option.label }}
+          </button>
+          }
+        </div>
+        } @if(emojiMenu()){
+        <div class="composer-panel emoji-menu" role="group" aria-label="Seleccionar emoji">
+          @for(emoji of emojis; track emoji){
+          <button type="button" [attr.aria-label]="'Insertar ' + emoji" (click)="insertEmoji(emoji, messageInput)">
+            {{ emoji }}
+          </button>
+          }
+        </div>
+        }
+        <input #filePicker type="file" hidden (change)="attach($event)" />
+        <div class="composer-input">
+          <button
+            type="button"
+            class="composer-icon composer-attach"
+            aria-label="Adjuntar archivo"
+            [attr.aria-expanded]="attachmentMenu()"
+            [disabled]="uploading() || !!editing()"
+            (click)="attachmentMenu.set(!attachmentMenu()); emojiMenu.set(false)"
+          >
+            <ion-icon name="attach-outline" aria-hidden="true" />
+          </button>
+          <div class="composer-field">
+            <textarea
+              #messageInput
+              id="chat-body"
+              name="body"
+              aria-label="Mensaje"
+              placeholder="Escribe un mensaje"
+              [(ngModel)]="body"
+              (ngModelChange)="typing()"
+              (blur)="stopTyping()"
+              rows="1"
+            ></textarea>
+            <button
+              type="button"
+              class="composer-icon"
+              aria-label="Emojis"
+              [attr.aria-expanded]="emojiMenu()"
+              (click)="emojiMenu.set(!emojiMenu()); attachmentMenu.set(false)"
+            >
+              <ion-icon name="happy-outline" aria-hidden="true" />
+            </button>
+          </div>
+          @if(!editing() && !body.trim()){
+          <button type="button" class="composer-send soft" aria-label="Grabar nota de voz" [disabled]="uploading()" (click)="startVoice()">
+            <ion-icon name="mic" aria-hidden="true" />
+          </button>
+          }@else{
+          <button
+            class="composer-send"
+            type="submit"
+            [disabled]="!textValid()"
+            [attr.aria-label]="editing() ? 'Guardar cambios' : 'Enviar mensaje'"
+          >
+            <ion-icon [name]="editing() ? 'checkmark' : 'send'" aria-hidden="true" />
+          </button>
+          }
+        </div>
+        @if(bodyLength() >= 3500){
+        <small class="counter" [class.over]="bodyLength() > 4000">{{ bodyLength() }} / 4000</small>
+        }
+      </form>
+      } }
+    </div>
+    } } }
+
+    <!-- ======================= OTRAS SECCIONES ======================= -->
+    @if(section() === 'calls'){
+    <app-calls-section [access]="access()" [linkedCallId]="linkedCallId()" (pushed)="childPushed.set($event)" />
+    } @if(section() === 'meetings'){
+    <app-meetings-section [access]="access()" [linked]="linkedMeeting()" (pushed)="childPushed.set($event)" />
+    } @if(section() === 'notifications'){ @if(pushAvailable && !childPushed()){
+    <div class="v2-card push">
+      <div class="push__info">
+        <span class="v2-tile butter" aria-hidden="true"><ion-icon name="notifications-outline" /></span>
+        <p>{{ push.statusText() }}</p>
+      </div>
+      <button type="button" class="v2-btn v2-btn--sm" (click)="enablePush()">Activar notificaciones</button>
+    </div>
+    }
+    <app-notifications-section
+      (openTarget)="openNoticeTarget($event)"
+      (pushed)="childPushed.set($event)"
+      (unreadChange)="noticeUnread.set($event)"
+    />
+    } @if(busy() && section() === 'chat' && chats().length){
+    <div class="busy"><app-infinity-loader [size]="56" label="Cargando…" /></div>
+    }
+
+    <!-- ======================= HOJAS DEL CHAT ======================= -->
+    @if(actionsFor(); as target){
+    <div class="backdrop" (click)="actionsFor.set(null)">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Opciones del mensaje" (click)="$event.stopPropagation()">
+        @if(canReact() && reactionCatalog().length){
+        <div class="react-row" role="group" aria-label="Reaccionar">
+          @for(emoji of reactionCatalog(); track emoji){
+          <button
+            type="button"
+            [class.own]="hasMyReaction(target, emoji)"
+            [attr.aria-pressed]="hasMyReaction(target, emoji)"
+            [attr.aria-label]="'Reaccionar con ' + emoji"
+            (click)="actionsFor.set(null); react(target, emoji)"
+          >
+            {{ emoji }}
+          </button>
+          }
+        </div>
+        }
+        <div class="v2-list-card">
+          @if(target.body){
+          <button type="button" class="v2-row action" (click)="copy(target)">
+            <ion-icon name="copy-outline" aria-hidden="true" />Copiar
+          </button>
+          } @if(canEdit(target)){
+          <button type="button" class="v2-row action" (click)="startEdit(target)">
+            <ion-icon name="create-outline" aria-hidden="true" />Editar
+          </button>
+          } @if(target.isEdited){
+          <button type="button" class="v2-row action" (click)="actionsFor.set(null); editsOf.set(target)">
+            <ion-icon name="time-outline" aria-hidden="true" />Ver ediciones
+          </button>
+          } @if(canDelete(target)){
+          <button type="button" class="v2-row action danger" (click)="askDelete(target)">
+            <ion-icon name="trash-outline" aria-hidden="true" />Eliminar
+          </button>
+          }
+        </div>
+        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="actionsFor.set(null)">Cancelar</button>
+      </div>
+    </div>
+    } @if(editsOf(); as target){
+    <div class="backdrop" (click)="editsOf.set(null)">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="edits-title" (click)="$event.stopPropagation()">
+        <div class="sheet__head">
+          <h2 class="sheet__title" id="edits-title">Historial de ediciones</h2>
+          <button type="button" class="v2-glass-btn" aria-label="Cerrar" (click)="editsOf.set(null)">
+            <ion-icon name="close-outline" aria-hidden="true" />
+          </button>
+        </div>
+        @if(editsError(); as message){
+        <p role="alert" class="v2-banner">{{ message }}</p>
+        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="loadEdits(target)">Reintentar</button>
+        }@else if(edits(); as history){
+        <div class="v2-card version">
+          <small>Actual{{ history.editedAtUtc ? ' · ' + hour(history.editedAtUtc) : '' }}</small>
+          <p>{{ history.currentBody }}</p>
+        </div>
+        @for(version of history.versions; track version.revision){
+        <div class="v2-card version">
+          <small
+            >Versión {{ version.revision }} · reemplazada {{ when(version.replacedAtUtc) }}
+            {{ hour(version.replacedAtUtc) }}</small
+          >
+          <p>{{ version.body }}</p>
+        </div>
+        } }@else{
+        <div class="skeleton-list" role="status" aria-label="Cargando el historial">
+          <div class="v2-skeleton"></div>
+          <div class="v2-skeleton"></div>
+        </div>
+        }
+      </div>
+    </div>
+    } @if(infoOpen() && selected(); as chat){
+    <div class="backdrop" (click)="infoOpen.set(false)">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="info-title" (click)="$event.stopPropagation()">
+        <div class="sheet__head">
+          <div>
+            <h2 class="sheet__title" id="info-title">{{ title(chat) }}</h2>
+            <p class="sheet__sub">{{ roleLine(chat) }}</p>
+          </div>
+          <button type="button" class="v2-glass-btn" aria-label="Cerrar" (click)="infoOpen.set(false)">
+            <ion-icon name="close-outline" aria-hidden="true" />
+          </button>
+        </div>
+        @if(infoError(); as message){
+        <p role="alert" class="v2-banner">{{ message }}</p>
+        } @if(block(); as reason){
+        <p class="v2-banner info"><ion-icon [name]="reason.icon" aria-hidden="true" /><span>{{ reason.text }}</span></p>
+        } @if(chat.description){
+        <p class="info__description">{{ chat.description }}</p>
+        } @if(chat.kind === 'Group'){
+        <div class="v2-list-card">
+          <label class="v2-row setting">
+            <span class="v2-tile neutral" aria-hidden="true"><ion-icon name="notifications-off-outline" /></span>
+            <span class="v2-row__body">
+              <strong class="v2-row__title">Silenciar notificaciones</strong>
+              <span class="v2-row__meta">No suma a tus mensajes sin leer</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              class="switch"
+              [checked]="!!chat.isMuted"
+              [disabled]="infoBusy()"
+              (change)="mute(chat, $any($event.target).checked)"
+            />
+          </label>
+        </div>
+        }
+        <section class="v2-section">
+          <h3 class="v2-section-title">{{ chat.kind === 'Group' ? 'Miembros' : 'Participantes' }}</h3>
+          <div class="v2-list-card">
+            @for(person of chat.participants; track person.userId){ @let state = presenceClass(person.userId);
+            <div class="v2-row">
+              <span class="avatar" aria-hidden="true">
+                <span class="v2-tile round">{{ initials(person.displayName) }}</span>
+                @if(state){<i class="presence" [class]="state"></i>}
+              </span>
+              <span class="v2-row__body">
+                <strong class="v2-row__title">{{ person.displayName }}{{ person.userId === me() ? ' (tú)' : '' }}</strong>
+                @if(person.isPrimaryPreparer){<span class="v2-row__meta">Tu preparador</span>}
+              </span>
+              @if(person.role === 'Owner'){<span class="v2-badge lilac">Propietario</span>}@else if(person.role === 'Admin'){
+              <span class="v2-badge">Admin</span>
+              }
+            </div>
+            }
+          </div>
+        </section>
+        @if(chat.kind === 'Group'){
+        <button type="button" class="v2-btn v2-btn--danger v2-btn--sm" [disabled]="infoBusy()" (click)="askLeave(chat)">
+          <ion-icon name="exit-outline" aria-hidden="true" />Salir del grupo
+        </button>
+        }
+      </div>
+    </div>
+    } @if(confirm(); as dialog){
+    <div class="backdrop center" (click)="confirm.set(null)">
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" (click)="$event.stopPropagation()">
+        <h2 id="confirm-title">{{ dialog.title }}</h2>
+        <p>{{ dialog.message }}</p>
+        <div class="v2-btn-row">
+          <button type="button" class="v2-btn v2-btn--soft v2-btn--sm" (click)="confirm.set(null)">Cancelar</button>
+          <button type="button" class="v2-btn v2-btn--soft v2-btn--sm danger-text" (click)="confirm.set(null); dialog.run()">
+            {{ dialog.action }}
+          </button>
+        </div>
+      </div>
+    </div>
+    }
+  </main>
+</ion-content>

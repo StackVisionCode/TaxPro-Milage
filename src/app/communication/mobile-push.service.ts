@@ -19,7 +19,7 @@ export class MobilePushService {
   private tokens = inject(CustomerTokenService);
   private realtime = inject(CommunicationRealtimeService);
   private router = inject(Router);
-  readonly statusText = signal('Avisos en la app disponibles. Push de Android necesita Firebase.');
+  readonly statusText = signal('Recibe un aviso cuando tu oficina te escriba o te llame.');
   private generation = 0;
   private localBound = false;
   private registration: { id: string; scope: string } | null = null;
@@ -33,6 +33,8 @@ export class MobilePushService {
         this.owner = scope;
         this.registration = null;
         ++this.generation;
+        // Con sesión, los avisos se activan solos (permiso + canal); antes había que tocar un botón en Chat
+        if (scope) void this.enable().catch(() => undefined);
       }
     });
     this.realtime
@@ -61,7 +63,7 @@ export class MobilePushService {
   async enable() {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
       this.statusText.set(
-        'Las notificaciones push de esta entrega se activan desde la app Android.'
+        'Las notificaciones push se activan desde la app de Android.'
       );
       return;
     }
@@ -82,7 +84,7 @@ export class MobilePushService {
     }
     if (!environment.communication.androidPushConfigured) {
       this.statusText.set(
-        'Falta conectar Firebase: añade google-services.json de com.taxoffix.mileage y configura FCM en el servidor.'
+        'Las notificaciones push todavía no están disponibles. Verás tus avisos al abrir la app.'
       );
       return;
     }

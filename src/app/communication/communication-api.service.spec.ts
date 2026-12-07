@@ -51,12 +51,39 @@ describe('Mobile Communication contract', () => {
       .flush({ items: [], nextBeforeUtc: null });
     await expectAsync(result).toBeRejectedWithError('La cuenta cambio.');
   });
-  it('resolves only the current portal preparer with no customer parameter', async () => {
+  it('returns every office contact in server order with no customer parameter', async () => {
     const result = api.myOffice();
     const req = http.expectOne(environment.apiUrl + '/communication/directory/my-office');
     expect(req.request.params.keys()).toEqual([]);
-    req.flush([]);
-    expect(await result).toEqual([]);
+    req.flush([
+      { userId: 'a', displayName: 'Andres', isPrimaryPreparer: true, relation: 'preparer', avatarFileId: 'f1' },
+      { userId: 'b', displayName: 'Ana', isPrimaryPreparer: false, relation: 'team', avatarFileId: null },
+      { userId: 'c', displayName: 'Carlos', isPrimaryPreparer: false, relation: 'office', avatarFileId: 'f2' },
+    ]);
+    const rows = await result;
+    expect(rows.map((r) => r.userId)).toEqual(['a', 'b', 'c']);
+    expect(rows.map((r) => r.relation)).toEqual(['preparer', 'team', 'office']);
+    expect(rows[1].avatarFileId).toBeNull();
+  });
+  it('derives the relation when an older backend omits the new fields', async () => {
+    const result = api.myOffice();
+    http
+      .expectOne(environment.apiUrl + '/communication/directory/my-office')
+      .flush([{ userId: 'a', displayName: 'Andres', isPrimaryPreparer: true }]);
+    expect(await result).toEqual([
+      { userId: 'a', displayName: 'Andres', isPrimaryPreparer: true, relation: 'preparer', avatarFileId: null },
+    ]);
+  });
+  it('starts a direct chat with a fresh clientKey per attempt', async () => {
+    rt.command.and.resolveTo({ conversationId: 'conv', wasCreated: false });
+    const first = await api.startDirect('user-1');
+    await api.startDirect('user-1');
+    expect(first).toEqual({ conversationId: 'conv', wasCreated: false });
+    const [a, b] = rt.command.calls.all().slice(-2).map((c: any) => c.args);
+    expect(a[0]).toBe('chat.conversation.start_direct');
+    expect(a[1].recipientUserId).toBe('user-1');
+    expect(a[1].clientKey).toBeTruthy();
+    expect(a[1].clientKey).not.toBe(b[1].clientKey);
   });
   it('uses the actual read-receipt payload validated by Communication', async () => {
     await api.markRead('conversation', 'message');

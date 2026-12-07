@@ -268,7 +268,8 @@ export class TripService {
     return trips.reduce((n, t) => n + (t.estimatedAmount ?? 0), 0);
   }
   getRecentTrips(): Trip[] {
-    return this.tripsCache.value.slice(0, 10);
+    // Sin los recorridos de 0.00 mi (arranques sin movimiento)
+    return this.tripsCache.value.filter((trip) => (trip.distanceMiles ?? 0) >= 0.005).slice(0, 10);
   }
   getCurrentStatistics(): UserStatistics | null {
     return this.statisticsSubject.value;

@@ -9,6 +9,7 @@ import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
 
 import { environment } from '../../environments/environment';
+import { isEmbedded, postToHost } from '../communication/embedded-host';
 import { CustomerSessionRefreshService } from '../services/customer-session-refresh.service';
 import { CustomerTokenService } from '../services/customer-token.service';
 import { SessionEndService } from '../services/session-end.service';
@@ -56,6 +57,11 @@ export const authInterceptor: HttpInterceptorFn = (
       }
 
       if (error.status === 401 && !isLogin) {
+        // Incrustada en la app de iPhone no se cierra sesión aquí: se le pide un token nuevo al anfitrión.
+        if (isEmbedded()) {
+          postToHost({ type: 'needToken' });
+          return throwError(() => error);
+        }
         tokenService.removeTokens();
         router.navigate(['/login']);
       }

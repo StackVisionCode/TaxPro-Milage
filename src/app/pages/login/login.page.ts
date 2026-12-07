@@ -25,9 +25,7 @@ import { Router } from '@angular/router';
 import {
   IonContent,
   IonInput,
-  IonButton,
   IonIcon,
-  IonSpinner,
   IonInputPasswordToggle,
   AlertController,
   LoadingController,
@@ -35,10 +33,13 @@ import {
 import { addIcons } from 'ionicons';
 import {
   fingerPrint,
+  receipt,
+  wallet,
   logInOutline,
   mailOutline,
   lockClosedOutline,
   alertCircleOutline,
+  informationCircleOutline,
 } from 'ionicons/icons';
 import {
   CustomerAuthService,
@@ -57,7 +58,13 @@ import {
   businessOutline,
   locationOutline,
   arrowBackOutline,
+  navigate,
+  scanOutline,
+  chevronForward,
 } from 'ionicons/icons';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
+
+import { Capacitor } from '@capacitor/core';
 
 @Component({
   selector: 'app-login',
@@ -66,10 +73,9 @@ import {
     ReactiveFormsModule,
     IonContent,
     IonInput,
-    IonButton,
     IonIcon,
-    IonSpinner,
     IonInputPasswordToggle,
+    InfinityLoaderComponent,
   ],
   templateUrl: './login.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -99,6 +105,57 @@ export class LoginPage implements OnInit {
   biometricEnabled = false;
   biometryType: 'fingerprint' | 'faceId' | 'iris' | null = null;
 
+  /** Lema animado: la palabra central cambia cada segundo. */
+  readonly heroWords = ['Registra', 'Deduce', 'Ahorra'];
+  /** Las palabras se repiten para que siempre haya una entrando y otra saliendo fuera de vista. */
+  readonly heroItems = [...this.heroWords, ...this.heroWords];
+  heroStep = 0;
+  /** Icono del mosaico por palabra (mismo orden que heroWords): cambia con la palabra del centro. */
+  readonly heroIcons = ['navigate', 'receipt', 'wallet'];
+  get heroIconIndex(): number {
+    return (this.heroStep + 1) % this.heroWords.length;
+  }
+  private heroTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * Fila de cada elemento. Recorren: in (bajo la vista) → bottom → mid → top → out (sobre la vista)
+   * → hidden (salto invisible de vuelta abajo). Así todo movimiento visible es una transición.
+   */
+  heroPos(index: number): 'top' | 'mid' | 'bottom' | 'in' | 'hidden' | 'out' {
+    const n = this.heroItems.length;
+    const slot = (((index - this.heroStep) % n) + n) % n;
+    return (['top', 'mid', 'bottom', 'in', 'hidden', 'out'] as const)[slot];
+  }
+
+  ionViewDidEnter(): void {
+    if (this.heroTimer || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this.heroTimer = setInterval(() => {
+      this.heroStep += 1;
+    }, 1000);
+  }
+
+  ionViewWillLeave(): void {
+    if (this.heroTimer) {
+      clearInterval(this.heroTimer);
+      this.heroTimer = null;
+    }
+  }
+
+  /** Plataforma nativa: decide qué símbolo biométrico se muestra en el login. */
+  readonly nativePlatform = Capacitor.getPlatform();
+
+  /** El botón biométrico se muestra siempre en iPhone y Android. */
+  get showBiometricButton(): boolean {
+    return this.biometryAvailable || this.nativePlatform === 'ios' || this.nativePlatform === 'android';
+  }
+
+  /** Face ID en iPhone, huella en Android; si el dispositivo informa su tipo, manda ese. */
+  get biometricKind(): 'faceId' | 'fingerprint' {
+    if (this.biometryType === 'faceId') return 'faceId';
+    if (this.biometryType) return 'fingerprint';
+    return this.nativePlatform === 'ios' ? 'faceId' : 'fingerprint';
+  }
+
   // Selección de oficina
   showCompanySelection = false;
   availableOffices: ICustomerTenantOption[] = [];
@@ -109,13 +166,19 @@ export class LoginPage implements OnInit {
     // Registrar iconos
     addIcons({
       fingerPrint,
+      receipt,
+      wallet,
       logInOutline,
       mailOutline,
       lockClosedOutline,
       alertCircleOutline,
+      informationCircleOutline,
       businessOutline,
       locationOutline,
       arrowBackOutline,
+      navigate,
+      scanOutline,
+      chevronForward,
     });
 
     // Inicializar formulario
@@ -444,7 +507,7 @@ export class LoginPage implements OnInit {
     if (!this.biometricEnabled) {
       const alert = await this.alertController.create({
         header: 'Activar acceso biométrico',
-        message: 'Inicia sesión con tu correo y contraseña. Después podrás activar la huella digital para los próximos accesos en este dispositivo.',
+        message: 'Inicia sesión con tu correo y contraseña. Después podrás activar ' + (this.biometricKind === 'faceId' ? 'Face ID' : 'la huella digital') + ' para los próximos accesos en este dispositivo.',
         buttons: ['Entendido'],
       });
       await alert.present(); return;

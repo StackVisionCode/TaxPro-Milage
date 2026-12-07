@@ -42,12 +42,12 @@ describe('SessionEnd', () => {
     });
 
     it('uses the copy of each reason', () => {
-      expect(sessionEndMessage('password_change')).toBe('Your password was changed. Sign in with your new password.');
-      expect(sessionEndMessage('admin_revoke')).toBe('You were signed out. Sign in again to continue.');
+      expect(sessionEndMessage('password_change')).toBe('Tu contraseña cambió. Inicia sesión con la nueva.');
+      expect(sessionEndMessage('admin_revoke')).toBe('Se cerró tu sesión. Inicia sesión de nuevo para continuar.');
       expect(sessionEndMessage('mfa_reset_by_office')).toBe(
-        'Your two-step verification was reset. Sign in again to continue.'
+        'Se restableció tu verificación en dos pasos. Inicia sesión de nuevo para continuar.'
       );
-      expect(sessionEndMessage('generic')).toBe('You were signed out. Sign in again to continue.');
+      expect(sessionEndMessage('generic')).toBe('Se cerró tu sesión. Inicia sesión de nuevo para continuar.');
     });
   });
 

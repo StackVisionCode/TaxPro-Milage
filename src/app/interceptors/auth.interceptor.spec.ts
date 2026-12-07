@@ -94,7 +94,7 @@ describe('authInterceptor', () => {
     expect(removeTokens).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/login']);
     expect(TestBed.inject(SessionEndService).takeNotice()).toBe(
-      'Your password was changed. Sign in with your new password.'
+      'Tu contraseña cambió. Inicia sesión con la nueva.'
     );
   });
 
@@ -102,6 +102,6 @@ describe('authInterceptor', () => {
     refreshFailsWith(new HttpErrorResponse({ status: 401, error: { title: 'Unauthorized' } }));
     requestWithExpiredToken();
     expect(removeTokens).toHaveBeenCalled();
-    expect(TestBed.inject(SessionEndService).takeNotice()).toBe('You were signed out. Sign in again to continue.');
+    expect(TestBed.inject(SessionEndService).takeNotice()).toBe('Se cerró tu sesión. Inicia sesión de nuevo para continuar.');
   });
 });

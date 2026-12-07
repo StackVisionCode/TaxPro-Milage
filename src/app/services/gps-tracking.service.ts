@@ -468,7 +468,41 @@ export class GpsTrackingService {
   // WATCHER DE POSICIÓN GPS
   // ===========================================
 
+  /**
+   * Mantiene la pantalla encendida mientras hay un recorrido en curso. Android deja de entregar
+   * posiciones a la app cuando la pantalla se apaga o la app pasa a segundo plano; con la pantalla
+   * encendida el recorrido se registra completo. (No sustituye a un servicio en segundo plano.)
+   */
+  private wakeLock: { release(): Promise<void> } | null = null;
+  private wakeLockWanted = false;
+  private readonly onVisible = () => {
+    if (document.visibilityState === 'visible' && this.wakeLockWanted) void this.acquireWakeLock();
+  };
+  private async acquireWakeLock(): Promise<void> {
+    this.wakeLockWanted = true;
+    const api = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    if (!api || this.wakeLock) return;
+    try {
+      const lock = await api.request('screen');
+      this.wakeLock = lock;
+      (lock as unknown as EventTarget).addEventListener?.('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null;
+      });
+    } catch {
+      /* el sistema lo negó (batería baja, app oculta): se reintenta al volver a primer plano */
+    }
+  }
+  private async releaseWakeLock(): Promise<void> {
+    this.wakeLockWanted = false;
+    const lock = this.wakeLock;
+    this.wakeLock = null;
+    await lock?.release().catch(() => undefined);
+  }
+
   private async startPositionWatcher(): Promise<void> {
+    document.removeEventListener('visibilitychange', this.onVisible);
+    document.addEventListener('visibilitychange', this.onVisible);
+    void this.acquireWakeLock();
     const options = {
       enableHighAccuracy: true,
       timeout: 10000,
@@ -495,6 +529,8 @@ export class GpsTrackingService {
   }
 
   private async stopPositionWatcher(): Promise<void> {
+    document.removeEventListener('visibilitychange', this.onVisible);
+    void this.releaseWakeLock();
     if (this.watchId) {
       await Geolocation.clearWatch({ id: this.watchId });
       this.watchId = null;

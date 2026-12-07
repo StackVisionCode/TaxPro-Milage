@@ -6,6 +6,7 @@ import { TrackingApiService } from './tracking-api.service';
 import { CustomerTokenService } from './customer-token.service';
 import { environment } from '../../environments/environment';
 import { Vehicle } from '../models/interfaces';
+import { HttpEventType } from '@angular/common/http';
 
 describe('TrackingApiService vehicle contract', () => {
   let service: TrackingApiService;
@@ -42,6 +43,37 @@ describe('TrackingApiService vehicle contract', () => {
     update.flush(vehicle);
     service.deleteVehicle('vehicle-1').subscribe();
     const remove = http.expectOne(`${url}/vehicle-1`);
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+  });
+  it('uploads the photo to the vehicle endpoint as multipart', () => {
+    const file = new File([new Uint8Array([1, 2, 3])], 'vehicle.jpg', { type: 'image/jpeg' });
+    const events: HttpEventType[] = [];
+    service.uploadVehiclePhoto('vehicle-1', file).subscribe((event) => events.push(event.type));
+    http.expectNone(`${environment.apiUrl}/storage/files/uploads`);
+    const request = http.expectOne(`${url}/vehicle-1/photo`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.reportProgress).toBeTrue();
+    const body = request.request.body as FormData;
+    expect(body instanceof FormData).toBeTrue();
+    expect((body.get('file') as File).name).toBe('vehicle.jpg');
+    request.flush({ fileId: 'file-2', status: 'processing' }, { status: 202, statusText: 'Accepted' });
+    expect(events).toContain(HttpEventType.Response);
+  });
+  it('does not send photo when updating a vehicle', () => {
+    service.updateVehicle('vehicle-1', { ...vehicle, photo: 'storage:legacy' } as Vehicle).subscribe();
+    const update = http.expectOne(`${url}/vehicle-1`);
+    expect('photo' in update.request.body).toBeFalse();
+    expect(update.request.body.plate).toBe('ABC');
+    update.flush(vehicle);
+  });
+  it('reads the signed url and removes the photo through the vehicle routes', () => {
+    service.getVehiclePhoto('vehicle-1').subscribe((link) => expect(link.url).toBe('https://signed'));
+    const read = http.expectOne(`${url}/vehicle-1/photo`);
+    expect(read.request.method).toBe('GET');
+    read.flush({ fileId: 'file-1', url: 'https://signed', expiresAtUtc: '2026-11-30T17:05:00Z' });
+    service.removeVehiclePhoto('vehicle-1').subscribe();
+    const remove = http.expectOne(`${url}/vehicle-1/photo`);
     expect(remove.request.method).toBe('DELETE');
     remove.flush(null, { status: 204, statusText: 'No Content' });
   });

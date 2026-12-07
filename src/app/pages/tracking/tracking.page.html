@@ -1,55 +1,96 @@
-<!-- ============================================================
-     HEADER - Barra superior con título y estado
-     ============================================================ -->
-
 <ion-content class="tracking-content" [fullscreen]="true">
-  @if (pendingSync() > 0) {
-    <div class="sync-status" role="status">Sincronizacion pendiente: {{ pendingSync() }} operaciones.
-      @if (syncError()) { <p>{{ syncError() }}</p> }
-    </div>
-  }
-
   <!-- ============================================================
-       MAPA DE GOOGLE - Fondo Pantalla Completa
+       MAPA - Fondo a pantalla completa
        ============================================================ -->
   <div class="map-container">
-    <!-- Elemento donde se renderiza Google Maps -->
+    <!-- Elemento donde se renderiza el mapa -->
     <div #mapElement class="map"></div>
+
+    <!-- Degradado de cielo para que se lean la barra de estado y el título -->
+    <div class="trk-sky" aria-hidden="true"></div>
 
     <!-- Overlay de carga mientras se inicializa el mapa -->
     @if (isLoadingMap()) {
     <div class="map-loading-overlay">
-      <ion-spinner name="crescent" color="primary"></ion-spinner>
-      <p>Cargando mapa...</p>
+      <app-infinity-loader />
+      <p>Cargando mapa…</p>
     </div>
     }
 
-    <!-- Mensaje si no hay API key configurada -->
+    <!-- Mensaje si el mapa no se pudo cargar -->
     @if (mapError()) {
     <div class="map-error-overlay">
-      <ion-icon name="warning-outline" color="warning"></ion-icon>
-      <p>{{ mapError() }}</p>
-      <ion-button size="small" (click)="retryLoadMap()">
-        <ion-icon name="refresh-outline" slot="start"></ion-icon>
-        Reintentar
-      </ion-button>
+      <div class="map-error-card">
+        <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+        <p>{{ mapError() }}</p>
+        <button
+          type="button"
+          class="v2-btn v2-btn--sm"
+          (click)="retryLoadMap()"
+        >
+          <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
+          Reintentar
+        </button>
+      </div>
     </div>
     }
   </div>
 
   <!-- ============================================================
-       ESTADO: INICIO (Glass Card)
+       CABECERA SOBRE EL MAPA (sincronización + título del estado)
+       ============================================================ -->
+  <div class="trk-top">
+    @if (pendingSync() > 0) {
+    <div class="sync-status v2-banner info" role="status">
+      <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
+      <div class="sync-status__text">
+        Sincronizacion pendiente: {{ pendingSync() }} operaciones.
+        @if (syncError()) {
+        <p>{{ syncError() }}</p>
+        }
+      </div>
+    </div>
+    }
+
+    @if (!trackingState()?.isTracking) {
+    <div class="trk-heading">
+      <p class="trk-heading__sub">Listo para salir</p>
+      <h1 class="trk-heading__title">¿A dónde vas hoy?</h1>
+    </div>
+    }
+
+    @if (trackingState()?.isTracking) {
+    <div class="trk-heading">
+      <h1 class="trk-heading__title trk-heading__title--active">
+        Recorrido en curso
+      </h1>
+      @if (trackingState()?.currentTrip) {
+      <p class="trk-heading__sub">
+        {{
+        getPurposeLabel($safeNavigationMigration(trackingState()?.currentTrip?.purpose))
+        }}
+      </p>
+      }
+    </div>
+    }
+  </div>
+
+  <!-- ============================================================
+       ESTADO: INICIO (hoja inferior)
        ============================================================ -->
   @if (!trackingState()?.isTracking) {
-  <div class="glass-card fade-in-up">
-    <p class="instruction-text">
-      Selecciona el propósito del viaje para comenzar:
-    </p>
+  <div class="trk-sheet v2-sheet fade-in-up">
+    <div class="trk-sheet__head">
+      <h2 class="trk-sheet__title">Propósito del viaje</h2>
+      <p class="trk-sheet__hint">Elige uno para empezar</p>
+    </div>
 
     <div class="categories">
       <button
+        type="button"
         class="category-btn"
         [class.selected]="selectedPurpose() === 'business'"
+        [attr.aria-pressed]="selectedPurpose() === 'business'"
         onclick=""
         (click)="selectPurpose('business')"
       >
@@ -59,6 +100,7 @@
           fill="none"
           stroke="currentColor"
           stroke-width="2"
+          aria-hidden="true"
         >
           <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
           <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
@@ -67,8 +109,10 @@
       </button>
 
       <button
+        type="button"
         class="category-btn"
         [class.selected]="selectedPurpose() === 'medical'"
+        [attr.aria-pressed]="selectedPurpose() === 'medical'"
         onclick=""
         (click)="selectPurpose('medical')"
       >
@@ -78,6 +122,7 @@
           fill="none"
           stroke="currentColor"
           stroke-width="2"
+          aria-hidden="true"
         >
           <path
             d="M11 2a2 2 0 0 0-2 2v5H4a2 2 0 0 0-2 2v2c0 1.1.9 2 2 2h5v5c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2v-5h5a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-5V4a2 2 0 0 0-2-2h-2z"
@@ -87,8 +132,10 @@
       </button>
 
       <button
+        type="button"
         class="category-btn"
         [class.selected]="selectedPurpose() === 'moving'"
+        [attr.aria-pressed]="selectedPurpose() === 'moving'"
         onclick=""
         (click)="selectPurpose('moving')"
       >
@@ -98,6 +145,7 @@
           fill="none"
           stroke="currentColor"
           stroke-width="2"
+          aria-hidden="true"
         >
           <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           <polyline points="9 22 9 12 15 12 15 22" />
@@ -107,117 +155,115 @@
     </div>
 
     <button
-      class="start-btn"
+      type="button"
+      class="v2-btn start-btn"
       [disabled]="!selectedPurpose() || isStartingTracking()"
       (click)="startTracking()"
     >
       @if (isStartingTracking()) {
-      <ion-spinner name="crescent" color="light"></ion-spinner>
+      <app-infinity-loader [size]="32" [light]="true" />
       } @else {
-      <svg viewBox="0 0 24 24">
-        <polygon points="5 3 19 12 5 21 5 3" />
-      </svg>
-      INICIAR RECORRIDO }
+      <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+      Iniciar recorrido }
     </button>
   </div>
   }
 
   <!-- ============================================================
-       ESTADO: TRACKING ACTIVO (Stats Panel Overlay)
+       ESTADO: TRACKING ACTIVO (tarjeta de vidrio flotante)
        ============================================================ -->
   @if (trackingState()?.isTracking) {
   <div class="stats-panel-overlay fade-in-up">
-    <!-- Fila superior: Distancia y Tiempo -->
-    <!-- Fila superior: Distancia y Tiempo -->
-    <div class="stats-row">
-      <div class="stat-item">
-        <div class="stat-info">
-          <span class="stat-value"
-            >{{ formatTime(trackingState()?.elapsedTime || 0) }}</span
-          >
-          <span class="stat-label">Tiempo</span>
+    <!-- Distancia + deducción -->
+    <div class="trk-card__head">
+      <div class="trk-distance">
+        <div class="trk-distance__label">
+          <span class="stat-label">Distancia</span>
+          @if (trackingState()?.isPaused) {
+          <span class="pause-banner v2-badge butter">Pausado</span>
+          }
         </div>
-      </div>
-
-      <div class="stat-item primary">
-        <div class="stat-info">
+        <div class="trk-distance__value">
           <span class="stat-value"
             >{{ formatDistance(trackingState()?.currentDistance || 0) }}</span
           >
-          <span class="stat-label">Millas</span>
+          <span class="trk-distance__unit">mi</span>
         </div>
       </div>
 
-      <div class="stat-item">
-        <div class="stat-info">
-          <span class="stat-value"
-            >{{ formatSpeed(trackingState()?.currentSpeed || 0) }}</span
-          >
-          <span class="stat-label">MPH</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Propósito e Ingresos -->
-    @if (trackingState()?.currentTrip) {
-    <div class="trip-info-row">
-      <div
-        class="trip-tag"
-        [class]="getPurposeColor($safeNavigationMigration(trackingState()?.currentTrip?.purpose))"
-      >
-        <ion-icon
-          [name]="getPurposeIcon($safeNavigationMigration(trackingState()?.currentTrip?.purpose))"
-        ></ion-icon>
-        {{
-        getPurposeLabel($safeNavigationMigration(trackingState()?.currentTrip?.purpose))
-        }}
-      </div>
+      @if (trackingState()?.currentTrip) {
       <div class="deduction-val">
         {{ calculateDeduction(trackingState()?.currentDistance || 0) }}
       </div>
+      }
     </div>
-    }
 
-    <!-- Controles Activos -->
+    <!-- Tiempo, velocidad y propósito -->
+    <div class="stats-row">
+      <div class="stat-item">
+        <span class="stat-label">Tiempo</span>
+        <span class="stat-value"
+          >{{ formatTime(trackingState()?.elapsedTime || 0) }}</span
+        >
+      </div>
+
+      <div class="stat-item">
+        <span class="stat-label">Velocidad</span>
+        <span class="stat-value"
+          >{{ formatSpeed(trackingState()?.currentSpeed || 0) }} mph</span
+        >
+      </div>
+
+      @if (trackingState()?.currentTrip) {
+      <div class="stat-item">
+        <span class="stat-label">Propósito</span>
+        <div
+          class="trip-tag"
+          [class]="getPurposeColor($safeNavigationMigration(trackingState()?.currentTrip?.purpose))"
+        >
+          <ion-icon
+            [name]="getPurposeIcon($safeNavigationMigration(trackingState()?.currentTrip?.purpose))"
+            aria-hidden="true"
+          ></ion-icon>
+          {{
+          getPurposeLabel($safeNavigationMigration(trackingState()?.currentTrip?.purpose))
+          }}
+        </div>
+      </div>
+      }
+    </div>
+
+    <!-- Controles activos -->
     <div class="active-controls-row">
       @if (!trackingState()?.isPaused) {
-      <ion-button
-        fill="outline"
-        color="warning"
-        class="active-ctrl-btn"
+      <button
+        type="button"
+        class="v2-glass-btn active-ctrl-btn"
+        aria-label="Pausar recorrido"
         (click)="pauseTracking()"
       >
-        <ion-icon name="pause-outline"></ion-icon>
-      </ion-button>
+        <ion-icon name="pause-outline" aria-hidden="true"></ion-icon>
+      </button>
       } @else {
-      <ion-button
-        fill="outline"
-        color="success"
-        class="active-ctrl-btn"
+      <button
+        type="button"
+        class="v2-glass-btn active-ctrl-btn"
+        aria-label="Reanudar recorrido"
         (click)="resumeTracking()"
       >
-        <ion-icon name="play-outline"></ion-icon>
-      </ion-button>
+        <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+      </button>
       }
 
-      <ion-button
-        fill="solid"
-        color="danger"
-        class="active-ctrl-btn stop"
+      <button
+        type="button"
+        class="v2-btn active-ctrl-btn stop"
         (click)="confirmStopTracking()"
       >
-        <ion-icon
-          name="stop-outline"
-          slot="icon-only"
-          style="margin-right: 8px"
-        ></ion-icon>
-        FINALIZAR
-      </ion-button>
+        <ion-icon name="stop" aria-hidden="true"></ion-icon>
+        Finalizar recorrido
+      </button>
     </div>
-
-    @if (trackingState()?.isPaused) {
-    <div class="pause-banner">PAUSADO</div>
-    }
   </div>
   }
 

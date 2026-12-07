@@ -5,16 +5,16 @@ import { environment } from '../../environments/environment';
 /** Motivo con que Auth rechaza el refresh (campo `reason` del ProblemDetails). */
 export type SessionEndReason = 'password_change' | 'admin_revoke' | 'mfa_reset_by_office' | 'generic';
 
-export const NO_CONNECTION_MESSAGE = "No connection. We'll try again when you're back online.";
+export const NO_CONNECTION_MESSAGE = "Sin conexión. Lo intentaremos de nuevo cuando vuelvas a estar en línea.";
 export const QUICK_SIGN_IN_OFF_MESSAGE =
-  'Quick sign-in was turned off because your session ended. Sign in with your password to turn it back on.';
-export const FORGOT_PASSWORD_HINT = "Reset it on your office's client portal.";
+  'El acceso rápido se desactivó porque tu sesión terminó. Inicia sesión con tu contraseña para volver a activarlo.';
+export const FORGOT_PASSWORD_HINT = "Restablécela en el portal de clientes de tu oficina.";
 
-const SIGNED_OUT_MESSAGE = 'You were signed out. Sign in again to continue.';
+const SIGNED_OUT_MESSAGE = 'Se cerró tu sesión. Inicia sesión de nuevo para continuar.';
 const MESSAGES: Record<SessionEndReason, string> = {
-  password_change: 'Your password was changed. Sign in with your new password.',
+  password_change: 'Tu contraseña cambió. Inicia sesión con la nueva.',
   admin_revoke: SIGNED_OUT_MESSAGE,
-  mfa_reset_by_office: 'Your two-step verification was reset. Sign in again to continue.',
+  mfa_reset_by_office: 'Se restableció tu verificación en dos pasos. Inicia sesión de nuevo para continuar.',
   generic: SIGNED_OUT_MESSAGE,
 };
 

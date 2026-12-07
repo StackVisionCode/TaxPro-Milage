@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MobileTripSyncService } from '../../services/mobile-trip-sync.service';
 import { firstValueFrom } from 'rxjs';
@@ -60,6 +61,7 @@ import {
   playOutline,
   pauseOutline,
   stopOutline,
+  stop,
   locationOutline,
   navigateOutline,
   timeOutline,
@@ -75,11 +77,12 @@ import {
   warningOutline,
 } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
-import { GeoJSONSource, Map, Marker } from 'mapbox-gl/esm';
+import { GeoJSONSource, Map, Marker } from '../../shared/mapbox';
 
 import { GpsTrackingService } from '../../services/gps-tracking.service';
 import { TrackingState, TripPurpose, GpsPoint } from '../../models/interfaces';
 import { environment } from '../../../environments/environment';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 
 @Component({
   selector: 'app-tracking',
@@ -87,10 +90,9 @@ import { environment } from '../../../environments/environment';
   imports: [
     FormsModule,
     IonContent,
-    IonButton,
     IonIcon,
-    IonSpinner,
     IonToast,
+    InfinityLoaderComponent,
   ],
   templateUrl: './tracking.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -142,6 +144,7 @@ export class TrackingPage implements OnInit, OnDestroy {
       playOutline,
       pauseOutline,
       stopOutline,
+      stop,
       locationOutline,
       navigateOutline,
       timeOutline,
@@ -189,6 +192,11 @@ export class TrackingPage implements OnInit, OnDestroy {
       });
 
     await this.loadMapbox();
+  }
+
+  /** La pestaña pudo estar oculta al crear el mapa: se reajusta al tamaño real al entrar. */
+  ionViewDidEnter() {
+    this.map?.resize();
   }
 
   ngOnDestroy() {
@@ -311,37 +319,50 @@ export class TrackingPage implements OnInit, OnDestroy {
   }
 
   private async initializeMap() {
-    try {
-      const position = await this.getCurrentPosition();
-      this.map?.remove();
+    // El mapa no espera al GPS: se abre en la última posición conocida (o en el centro por
+    // defecto) y se mueve a la posición real cuando llega. Así un GPS lento no lo deja en blanco.
+    const known = this.lastKnownPosition();
+    const start = known ?? {
+      latitude: environment.mapDefaults.lat,
+      longitude: environment.mapDefaults.lng,
+    };
+    this.map?.remove();
+    this.currentPositionMarker = null;
+    this.startMarker = null;
+    this.endMarker = null;
 
+    try {
       this.map = new Map({
         accessToken: environment.mapbox.accessToken,
         container: this.mapElement.nativeElement,
         style: environment.mapbox.style,
-        center: [position.longitude, position.latitude],
-        zoom: 16,
+        center: [start.longitude, start.latitude],
+        zoom: known ? 16 : environment.mapDefaults.zoom,
       });
+      const map = this.map;
 
       await new Promise<void>((resolve, reject) => {
-        this.map!.once('load', () => resolve());
-        this.map!.once('error', (event) => reject(event.error));
+        const timer = setTimeout(
+          () => reject(new Error('El mapa tardó demasiado en cargar.')),
+          20000
+        );
+        map.once('load', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        map.once('error', (event) => {
+          clearTimeout(timer);
+          reject(event.error);
+        });
       });
 
       const isDarkMode = document.body.classList.contains('dark');
 
-      this.currentPositionMarker = new Marker({
-        color: isDarkMode ? '#60a5fa' : '#3182ce',
-        scale: 0.85,
-      })
-        .setLngLat([position.longitude, position.latitude])
-        .addTo(this.map);
-
-      this.map.addSource(this.routeSourceId, {
+      map.addSource(this.routeSourceId, {
         type: 'geojson',
         data: this.routeFeature([]),
       });
-      this.map.addLayer({
+      map.addLayer({
         id: this.routeLayerId,
         type: 'line',
         source: this.routeSourceId,
@@ -352,17 +373,72 @@ export class TrackingPage implements OnInit, OnDestroy {
         },
       });
 
+      if (known) this.showCurrentPosition(known, false);
       const existingRoute = this.trackingState()?.routePoints ?? [];
       if (existingRoute.length > 0) this.updateMapWithRoute(existingRoute);
 
-      console.log('✅ Mapa inicializado correctamente');
       this.isLoadingMap.set(false);
+      map.resize();
     } catch (error) {
       console.error('❌ Error inicializando mapa:', error);
-      this.mapError.set(
-        'No se pudo obtener tu ubicación. Verifica los permisos de GPS.'
-      );
+      this.map?.remove();
+      this.map = null;
+      this.mapError.set('No se pudo cargar el mapa. Verifica tu conexión a internet.');
       this.isLoadingMap.set(false);
+      return;
+    }
+
+    // La posición real llega aparte; si falla, el mapa sigue visible.
+    void this.locateOnMap();
+  }
+
+  private readonly lastPositionKey = 'tracking_last_position';
+
+  private lastKnownPosition(): { latitude: number; longitude: number } | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.lastPositionKey) ?? 'null');
+      return Number.isFinite(saved?.latitude) && Number.isFinite(saved?.longitude)
+        ? { latitude: saved.latitude, longitude: saved.longitude }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private showCurrentPosition(
+    position: { latitude: number; longitude: number },
+    animate: boolean
+  ) {
+    if (!this.map) return;
+    const lngLat: [number, number] = [position.longitude, position.latitude];
+    if (!this.currentPositionMarker) {
+      const isDarkMode = document.body.classList.contains('dark');
+      this.currentPositionMarker = new Marker({
+        color: isDarkMode ? '#60a5fa' : '#3182ce',
+        scale: 0.85,
+      })
+        .setLngLat(lngLat)
+        .addTo(this.map);
+    } else {
+      this.currentPositionMarker.setLngLat(lngLat);
+    }
+    // Con un recorrido en curso el encuadre lo lleva la ruta.
+    if ((this.trackingState()?.routePoints ?? []).length > 0) return;
+    if (animate) this.map.flyTo({ center: lngLat, zoom: 16, duration: 800 });
+    else this.map.jumpTo({ center: lngLat, zoom: 16 });
+  }
+
+  private async locateOnMap() {
+    try {
+      const position = await this.getCurrentPosition();
+      localStorage.setItem(this.lastPositionKey, JSON.stringify(position));
+      this.showCurrentPosition(position, true);
+    } catch (error) {
+      console.warn('📍 Sin posición actual:', error);
+      this.showNotification(
+        'No pudimos obtener tu ubicación. Revisa que el GPS y el permiso estén activos.',
+        'warning'
+      );
     }
   }
 
@@ -373,6 +449,31 @@ export class TrackingPage implements OnInit, OnDestroy {
     latitude: number;
     longitude: number;
   }> {
+    const locate = this.requestPosition();
+    // Tope duro: ni el permiso ni el GPS pueden dejar la pantalla esperando sin fin.
+    return Promise.race([
+      locate,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('El GPS tardó demasiado.')), 20000)
+      ),
+    ]);
+  }
+
+  private requestPosition(): Promise<{
+    latitude: number;
+    longitude: number;
+  }> {
+    // En el teléfono se usa el GPS nativo y se pide el permiso si aún no está concedido; el
+    // geolocalizador del WebView falla cuando la app no tiene el permiso de ubicación.
+    if (Capacitor.isNativePlatform()) {
+      return this.gpsTrackingService
+        .checkAndRequestPermissions()
+        .then(() => this.gpsTrackingService.getCurrentPosition())
+        .then((position) => {
+          if (!position) throw new Error('Sin posición');
+          return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+        });
+    }
     return new Promise((resolve, reject) => {
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(

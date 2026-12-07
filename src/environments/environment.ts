@@ -15,7 +15,9 @@ export const environment = {
   // Gateway local de TaxVision. Ionic sirve el frontend en http://localhost:8100.
   //apiUrl: 'http://localhost:5047',
   apiUrl: 'https://api.taxoffix.io',
-  communication: { androidPushConfigured: true },
+  // Pasa a true cuando exista android/app/google-services.json (Firebase). Con true y sin ese archivo,
+  // registrar el push cierra la app porque Firebase no está inicializado.
+  communication: { androidPushConfigured: false },
   endpoints: {
     login: '/auth/mobile/login',
     logout: '/auth/logout',

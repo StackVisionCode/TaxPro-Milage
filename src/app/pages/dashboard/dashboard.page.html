@@ -1,253 +1,495 @@
-<ion-content [fullscreen]="true">
+<ion-content class="v2-content dash-content" [fullscreen]="true">
   <!-- Pull to Refresh -->
   <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
     <ion-refresher-content></ion-refresher-content>
   </ion-refresher>
 
-  <!-- Header Personalizado (Light Theme) -->
-  <div class="dashboard-header-light">
-    <div class="header-left">
-      <div class="user-greeting">
-        <p class="greeting-text">{{ getGreeting() }}</p>
-        <h1 class="user-name-light">{{ user?.firstName || 'Usuario' }}</h1>
-      </div>
-    </div>
-    <div class="header-right">
-      <ion-button fill="clear" class="header-action-btn" routerLink="/communication" [queryParams]="{section:'notifications'}" aria-label="Notificaciones">
-        <ion-icon name="notifications-outline"></ion-icon>
-      </ion-button>
-    </div>
-  </div>
-
-  <div class="budget-card-container">
-    <div class="budget-card">
-      <div class="money-decoration">
-        <div class="bill bill-1">
-          <span class="bill-symbol">$</span>
+  <div class="dash">
+    <!-- Zona de cielo: oficina, saludo, tarjetas de vidrio y acciones (milage.pen › Vc5Up "portal + millas") -->
+    <div class="dash-sky">
+      <div class="dash-topbar">
+        @if (officeName) {
+        <div class="dash-brand" [attr.aria-label]="'Oficina: ' + officeName">
+          <span class="dash-brand__tile" aria-hidden="true">{{ officeName.charAt(0) }}</span>
+          <span class="dash-brand__name">{{ officeName }}</span>
         </div>
-        <div class="bill bill-2">
-          <span class="bill-symbol">$</span>
-        </div>
-        <div class="bill bill-3">
-          <span class="bill-symbol">$</span>
-        </div>
-      </div>
-
-      <div class="budget-content">
-        <span class="budget-label">Budget</span>
-        @if (isLoading) {
-        <ion-skeleton-text
-          [animated]="true"
-          style="width: 150px; height: 48px"
-        ></ion-skeleton-text>
         } @else {
-        <h2 class="budget-value" [class.no-estimate]="statistics?.totalDeductionAmount == null">
-          {{ statistics?.totalDeductionAmount == null ? 'Sin estimación' : (statistics?.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}
-        </h2>
+        <img src="assets/brand/taxoffix-logo.svg" alt="Taxoffix" height="22" />
         }
-        <div class="budget-change positive">
-          <span>{{ monthlyDeduction == null ? 'Sin estimación' : (monthlyDeduction | currency:'USD':'symbol':'1.2-2') }}</span>
+        <div class="dash-topbar__right">
+          <a
+            class="v2-glass-btn dash-bell"
+            routerLink="/communication"
+            [queryParams]="{section:'notifications'}"
+            [attr.aria-label]="portal.unreadNotifications() > 0 ? 'Notificaciones, ' + portal.unreadNotifications() + ' sin leer' : 'Notificaciones'"
+          >
+            <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+            @if (portal.unreadNotifications() > 0) {
+            <span class="dash-bell__dot" aria-hidden="true"></span>
+            }
+          </a>
+          <a class="dash-avatar" routerLink="/tabs/profile" aria-label="Mi perfil">{{ initials }}</a>
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- Grid de estadísticas secundarias -->
-  <div class="stats-grid-mini">
-    <!-- Millas este mes -->
-    <div class="mini-stat-card">
-      <div class="mini-stat-content">
-        @if (isLoading) {
-        <ion-skeleton-text
-          [animated]="true"
-          style="width: 60px; height: 24px"
-        ></ion-skeleton-text>
-        } @else {
-        <div class="mini-stat-value">
-          {{ $safeNavigationMigration(statistics?.milesThisMonth) |
-          number:'1.1-1' }}
-        </div>
+      <div class="dash-greeting">
+        <p class="dash-greeting__line">{{ dateLine }}</p>
+        <h1 class="v2-title">{{ greeting }}</h1>
+      </div>
+
+      <!-- Carrusel de tarjetas de vidrio: con Solicitudes va primero y Millas asoma por la derecha;
+           sin Solicitudes en la cuenta, Millas es la primera (y única) tarjeta -->
+      <div class="dash-cards" [class.dash-cards--single]="!hasRequests">
+        @if (hasRequests) {
+        <a
+          class="v2-glass-card dash-hero"
+          routerLink="/portal/requests"
+          aria-label="Tus solicitudes. Abre tus solicitudes"
+        >
+          <div class="dash-hero__tag">
+            <span class="dash-hero__icon">
+              <ion-icon name="clipboard-outline" aria-hidden="true"></ion-icon>
+            </span>
+            <span class="dash-hero__tag-text">Tus solicitudes</span>
+          </div>
+
+          <div class="dash-hero__main">
+            <span class="dash-hero__label">Completas</span>
+            @if (requestsLoading) {
+            <ion-skeleton-text [animated]="true" style="width: 120px; height: 38px"></ion-skeleton-text>
+            } @else if (portal.requestsState() === 'error') {
+            <h2 class="dash-hero__value no-estimate">Sin datos</h2>
+            } @else if (portal.progress().total === 0) {
+            <h2 class="dash-hero__value dash-hero__value--text">Sin solicitudes</h2>
+            } @else {
+            <div class="dash-hero__figure">
+              <h2 class="dash-hero__value">
+                {{ portal.progress().completed }} de {{ portal.progress().total }}
+              </h2>
+              <span class="dash-hero__side">{{ portal.progress().percent }}%</span>
+            </div>
+            }
+            <span class="dash-progress" aria-hidden="true">
+              <span
+                class="dash-progress__fill"
+                [style.width.%]="portal.requestsState() === 'ready' ? portal.progress().percent : 0"
+              ></span>
+            </span>
+          </div>
+
+          <div class="dash-hero__foot">
+            <div class="dash-pair">
+              <span class="dash-pair__label">{{ pendingPair.label }}</span>
+              @if (requestsLoading) {
+              <ion-skeleton-text [animated]="true" style="width: 64px; height: 18px"></ion-skeleton-text>
+              } @else {
+              <span class="dash-pair__value">{{ pendingPair.value }}</span>
+              }
+            </div>
+            <div class="dash-pair dash-pair--end">
+              <span class="dash-pair__label">{{ messagesPair.label }}</span>
+              @if (requestsLoading) {
+              <ion-skeleton-text [animated]="true" style="width: 64px; height: 18px"></ion-skeleton-text>
+              } @else {
+              <span class="dash-pair__value">{{ messagesPair.value }}</span>
+              }
+            </div>
+          </div>
+        </a>
         }
-        <div class="mini-stat-label">Millas</div>
+
+        <a
+          class="v2-glass-card dash-hero"
+          [class.v2-glass-card--plain]="hasRequests"
+          [class.dash-hero--next]="hasRequests"
+          routerLink="/tabs/history"
+          aria-label="Millas. Abre el historial de recorridos"
+        >
+          <div class="dash-hero__tag">
+            <span class="dash-hero__icon">
+              <ion-icon name="speedometer-outline" aria-hidden="true"></ion-icon>
+            </span>
+            <span class="dash-hero__tag-text">Millas</span>
+          </div>
+
+          <div class="dash-hero__main">
+            <span class="dash-hero__label">Millas en {{ monthShort }}</span>
+            @if (isLoading && !statistics) {
+            <ion-skeleton-text [animated]="true" style="width: 130px; height: 38px"></ion-skeleton-text>
+            } @else {
+            <div class="dash-hero__figure">
+              <h2 class="dash-hero__value">
+                @if (statistics) {
+                {{ $safeNavigationMigration(statistics?.milesThisMonth) | number:'1.1-1' }} mi
+                } @else { — }
+              </h2>
+              <span class="dash-hero__side">{{ monthlyDeduction == null ? 'Sin estimación' : (monthlyDeduction | currency:'USD':'symbol':'1.2-2') }}</span>
+            </div>
+            }
+          </div>
+
+          <div class="dash-hero__foot">
+            <div class="dash-pair">
+              <span class="dash-pair__label">Recorridos del mes</span>
+              @if (isLoading && !statistics) {
+              <ion-skeleton-text [animated]="true" style="width: 40px; height: 18px"></ion-skeleton-text>
+              } @else {
+              <span class="dash-pair__value">{{ statistics ? statistics.tripsThisMonth : '—' }}</span>
+              }
+            </div>
+            <div class="dash-pair dash-pair--end">
+              <span class="dash-pair__label">Deducción del año</span>
+              @if (isLoading && !statistics) {
+              <ion-skeleton-text [animated]="true" style="width: 64px; height: 18px"></ion-skeleton-text>
+              } @else {
+              <span class="dash-pair__value">
+                @if (!statistics) { — } @else {
+                {{ statistics.totalDeductionAmount == null ? 'Sin estimación' : (statistics.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}
+                }
+              </span>
+              }
+            </div>
+          </div>
+        </a>
       </div>
-      <div class="mini-stat-icon">
-        <ion-icon name="car-outline"></ion-icon>
+
+      <!-- Acciones rápidas: las píldoras se desplazan si no caben; el "+" queda fijo -->
+      <div class="dash-actions">
+        <div class="dash-actions__pills">
+          @if (hasRequests) {
+          <a class="dash-pill" routerLink="/portal/requests">
+            Solicitudes
+            <ion-icon name="arrow-up-outline" aria-hidden="true"></ion-icon>
+          </a>
+          } @else {
+          <a class="dash-pill" routerLink="/tabs/tracking">
+            Recorrido
+            <ion-icon name="arrow-up-outline" aria-hidden="true"></ion-icon>
+          </a>
+          }
+          @if (hasMessages) {
+          <a class="dash-pill" routerLink="/communication">
+            Mensajes
+            @if (portal.unreadMessages() > 0) {
+            <span class="dash-pill__count">{{ portal.unreadMessages() }}</span>
+            } @else {
+            <ion-icon name="arrow-up-outline" aria-hidden="true"></ion-icon>
+            }
+          </a>
+          } @else {
+          <a class="dash-pill" routerLink="/tabs/history">
+            Historial
+            <ion-icon name="arrow-up-outline" aria-hidden="true"></ion-icon>
+          </a>
+          }
+          <a class="dash-pill dash-pill--icon" routerLink="/tabs/more" aria-label="Más secciones">
+            <ion-icon name="ellipsis-vertical" class="no-rotate" aria-hidden="true"></ion-icon>
+          </a>
+        </div>
+        <button type="button" class="dash-add" aria-label="Acciones rápidas" (click)="openQuickActions()">
+          <ion-icon name="add" aria-hidden="true"></ion-icon>
+        </button>
       </div>
     </div>
 
-    <!-- Recorridos -->
-    <div class="mini-stat-card">
-      <div class="mini-stat-content">
-        @if (isLoading) {
-        <ion-skeleton-text
-          [animated]="true"
-          style="width: 40px; height: 24px"
-        ></ion-skeleton-text>
-        } @else {
-        <div class="mini-stat-value">{{ statistics?.tripsThisMonth }}</div>
-        }
-        <div class="mini-stat-label">Recorridos</div>
+    <!-- Hoja blanca -->
+    <div class="v2-sheet dash-sheet">
+      @if (loadError) {
+      <div class="dash-error">
+        <div class="v2-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <span>No se pudieron actualizar tus datos. Desliza hacia abajo o toca Reintentar.</span>
+        </div>
+        <button type="button" class="v2-btn v2-btn--soft v2-btn--sm" [disabled]="retrying" (click)="retry()">
+          @if (retrying) {
+          <app-infinity-loader [size]="32" />
+          } @else {
+          <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
+          Reintentar }
+        </button>
       </div>
-      <div class="mini-stat-icon">
-        <ion-icon name="navigate-outline"></ion-icon>
-      </div>
-    </div>
-  </div>
+      }
 
-  <!-- Widget Estilo Uber (Detalles del último viaje) -->
-  @if (isTrackingActive) {
-  <div class="uber-trip-card">
-    <div class="card-header-uber">
-      <div class="header-title-row">
-        <h2>Tracking Activo</h2>
-        <span class="active-badge">
-          <ion-icon name="ellipse-outline"></ion-icon>
-          En curso
-        </span>
-      </div>
-      <div class="tracking-stats-row">
-        <div class="stat-item">
-          <ion-icon name="time-outline"></ion-icon>
-          <span>{{ formatDuration(demoTrip.durationSeconds) }}</span>
+      <!-- Tracking activo -->
+      @if (isTrackingActive && tracking; as state) {
+      <a class="v2-card dash-tracking" routerLink="/tabs/tracking" aria-label="Tracking activo. Abre el tracking">
+        <div class="dash-tracking__head">
+          <h2>Tracking activo</h2>
+          @if (state.isPaused) {
+          <span class="v2-badge butter dash-tracking__badge dash-tracking__badge--paused">
+            <ion-icon name="pause" aria-hidden="true"></ion-icon>
+            En pausa
+          </span>
+          } @else {
+          <span class="v2-badge mint dash-tracking__badge">
+            <ion-icon name="ellipse-outline" aria-hidden="true"></ion-icon>
+            En curso
+          </span>
+          }
         </div>
-        <div class="stat-item">
-          <ion-icon name="speedometer-outline"></ion-icon>
-          <span>45 mph</span>
-        </div>
-        <div class="stat-item">
-          <ion-icon name="navigate-outline"></ion-icon>
-          <span>{{ demoTrip.distanceMiles | number:'1.2-2' }} mi</span>
-        </div>
-      </div>
-    </div>
 
-    <div class="card-body-uber">
-      <div class="timeline-container">
-        <div class="timeline-point start">
-          <div class="time-label">{{ demoTrip.startTime | date:'h:mm a' }}</div>
-          <div class="address-label">
-            {{ demoTrip.startAddress || 'Ubicación de inicio' }}
+        <div class="dash-tracking__stats">
+          <div class="dash-tracking__stat">
+            <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+            <span>{{ formatDuration(state.elapsedTime || 0) }}</span>
+          </div>
+          <div class="dash-tracking__stat">
+            <ion-icon name="speedometer-outline" aria-hidden="true"></ion-icon>
+            <span>{{ (state.currentSpeed || 0) | number:'1.0-0' }} mph</span>
+          </div>
+          <div class="dash-tracking__stat">
+            <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+            <span>{{ (state.currentDistance || 0) | number:'1.2-2' }} mi</span>
           </div>
         </div>
-        <div class="timeline-line active-line"></div>
-        <div class="timeline-point end active-point">
-          <div class="time-label">Ahora</div>
-          <div class="address-label">En movimiento...</div>
+      </a>
+      }
+
+      <!-- Siguiente paso (solo con Solicitudes en la cuenta) -->
+      @if (hasRequests) {
+      <section class="dash-step" aria-labelledby="dash-step-title">
+        <div class="dash-step__head">
+          <h2 class="dash-sheet__title" id="dash-step-title">Siguiente paso</h2>
+          @if (stepBadge; as badge) {
+          <span [class]="'v2-badge ' + badge.tone">{{ badge.text }}</span>
+          }
         </div>
+
+        @if (portal.nextStep(); as step) {
+        <a class="v2-row dash-step__row" [routerLink]="stepLink(step)">
+          <span class="v2-tile round neutral" aria-hidden="true">
+            <ion-icon [name]="stepIcon(step)"></ion-icon>
+          </span>
+          <span class="v2-row__body">
+            <span class="v2-row__title">{{ step.title }}</span>
+            <span class="v2-row__meta">{{ step.meta }}</span>
+          </span>
+          <span class="v2-row__right">
+            <span class="v2-row__note primary dash-step__action">{{ stepShortAction(step) }}</span>
+            <span class="v2-row__note danger">{{ step.note }}</span>
+          </span>
+        </a>
+        <a class="v2-btn v2-btn--sm dash-step__btn" [routerLink]="stepLink(step)">
+          <ion-icon [name]="stepIcon(step)" aria-hidden="true"></ion-icon>
+          {{ stepButton(step) }}
+        </a>
+        } @else if (requestsLoading) {
+        <div class="v2-skeleton dash-step__skeleton" aria-label="Cargando tus solicitudes"></div>
+        } @else if (portal.requestsState() === 'error') {
+        <div class="v2-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <span>No se pudieron cargar tus solicitudes.</span>
+        </div>
+        <button type="button" class="v2-btn v2-btn--soft v2-btn--sm" [disabled]="portal.loading()" (click)="portal.refresh()">
+          <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
+          Reintentar
+        </button>
+        } @else {
+        <div class="v2-row dash-step__row">
+          <span class="v2-tile round neutral" aria-hidden="true">
+            <ion-icon name="checkmark-outline"></ion-icon>
+          </span>
+          <span class="v2-row__body">
+            <span class="v2-row__title">Estás al día</span>
+            <span class="v2-row__meta">No tienes solicitudes pendientes de tu oficina</span>
+          </span>
+        </div>
+        <a class="v2-btn v2-btn--soft v2-btn--sm dash-step__btn" routerLink="/portal/requests">
+          <ion-icon name="clipboard-outline" aria-hidden="true"></ion-icon>
+          Ver solicitudes
+        </a>
+        }
+      </section>
+      }
+
+      <!-- Tarjetas pastel: millas del mes (iniciar recorrido) y próxima cita -->
+      <div class="dash-bento">
+        <div class="dash-tile mint">
+          <div class="dash-tile__top">
+            <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+            <a
+              class="dash-tile__go"
+              routerLink="/tabs/tracking"
+              [attr.aria-label]="isTrackingActive ? 'Ver el recorrido en curso' : 'Iniciar recorrido'"
+            >
+              <ion-icon [name]="isTrackingActive ? 'navigate' : 'play'" aria-hidden="true"></ion-icon>
+            </a>
+          </div>
+          <div class="dash-tile__text">
+            @if (isLoading && !statistics) {
+            <ion-skeleton-text [animated]="true" style="width: 90px; height: 24px"></ion-skeleton-text>
+            } @else {
+            <span class="dash-tile__value">
+              @if (statistics) {
+              {{ $safeNavigationMigration(statistics?.milesThisMonth) | number:'1.1-1' }} mi
+              } @else { — }
+            </span>
+            <span class="dash-tile__label">
+              Millas en {{ monthShort }} ·
+              {{ monthlyDeduction == null ? 'Sin estimación' : (monthlyDeduction | currency:'USD':'symbol':'1.2-2') }}
+            </span>
+            }
+          </div>
+        </div>
+
+        @if (!hasCalendar) {
+        <a class="dash-tile lilac" routerLink="/tabs/history" aria-label="Recorridos del mes. Abre el historial">
+          <div class="dash-tile__top">
+            <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
+          </div>
+          <div class="dash-tile__text">
+            <span class="dash-tile__value">{{ statistics ? statistics.tripsThisMonth : '—' }}</span>
+            <span class="dash-tile__label">Recorridos en {{ monthShort }}</span>
+          </div>
+        </a>
+        } @else {
+        <a class="dash-tile lilac" routerLink="/portal/calendar" aria-label="Próxima cita. Abre el calendario">
+          <div class="dash-tile__top">
+            <ion-icon [name]="eventIcon" aria-hidden="true"></ion-icon>
+          </div>
+          <div class="dash-tile__text">
+            @if (portal.nextEvent(); as next) {
+            <span class="dash-tile__value dash-tile__value--text">{{ next.when }}</span>
+            <span class="dash-tile__label">{{ next.title }}</span>
+            } @else if (!portal.calendarReady() && !portal.loaded()) {
+            <ion-skeleton-text [animated]="true" style="width: 90px; height: 24px"></ion-skeleton-text>
+            } @else {
+            <span class="dash-tile__value dash-tile__value--text">Sin citas próximas</span>
+            <span class="dash-tile__label">{{ portal.can('bookAppointment') ? 'Reservar una cita' : 'Ver calendario' }}</span>
+            }
+          </div>
+        </a>
+        }
       </div>
 
-      <div class="map-visual">
-        <!-- Simple CSS Map Representation -->
-        <div class="map-path-svg">
-          <svg
-            viewBox="0 0 100 100"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
+      <!-- Tu oficina: el preparador asignado, con mensaje y llamada -->
+      @if (office(); as person) {
+      <section class="dash-office" aria-labelledby="dash-office-title">
+        <h2 class="dash-sheet__title" id="dash-office-title">Tu oficina</h2>
+        <div class="v2-row dash-office__row">
+          <span class="v2-tile round dash-office__avatar" aria-hidden="true">
+            @if (person.photo) {
+            <img [src]="person.photo" alt="" />
+            } @else {
+            {{ (person.name || officeName || 'T').charAt(0) }}
+            }
+          </span>
+          <span class="v2-row__body">
+            <span class="v2-row__title">{{ person.name || officeName || 'Tu oficina' }}</span>
+            <span class="v2-row__meta">{{ person.primary ? 'Tu preparador' : 'Oficina' }}</span>
+          </span>
+          @if (hasMessages) {
+          <button
+            type="button"
+            class="dash-round"
+            [disabled]="openingChat()"
+            [attr.aria-label]="'Escribir a ' + (person.name || 'tu oficina')"
+            (click)="messageOffice()"
           >
-            <path
-              d="M20 80 C 20 50, 80 50, 80 20"
-              stroke="#10b981"
-              stroke-width="3"
-              stroke-linecap="round"
-              stroke-dasharray="4 4"
-            />
-            <circle cx="20" cy="80" r="4" fill="#3b82f6" />
-            <circle cx="80" cy="20" r="6" fill="#10b981" class="pulse-dot" />
-          </svg>
+            @if (openingChat()) {
+            <app-infinity-loader [size]="28" />
+            } @else {
+            <ion-icon name="chatbubble-outline" aria-hidden="true"></ion-icon>
+            }
+          </button>
+          }
+          @if (canCallOffice) {
+          <button
+            type="button"
+            class="dash-round dash-round--primary"
+            [attr.aria-label]="'Llamar a ' + (person.name || 'tu oficina')"
+            (click)="callOffice()"
+          >
+            <ion-icon name="call-outline" aria-hidden="true"></ion-icon>
+          </button>
+          }
         </div>
-      </div>
-    </div>
-  </div>
-  }
+      </section>
+      }
 
-  <div class="chart-container">
-    <h3 class="chart-title">
-      <ion-icon name="calendar-outline"></ion-icon>
-      Millas últimos 7 días
-    </h3>
-    <div class="chart-wrapper">
-      <canvas #chartCanvas></canvas>
-    </div>
-  </div>
-
-  <!-- Recorridos recientes -->
-  <div class="recent-trips-section">
-    <div class="recent-trips-title">
-      <h3>
-        <ion-icon name="time-outline"></ion-icon>
-        Recorridos Recientes
-      </h3>
-      <a [routerLink]="['/tabs/history']">Ver todos</a>
-    </div>
-
-    <ion-list lines="none">
-      @if (isLoading) { @for (i of [1, 2, 3]; track i) {
-      <ion-item class="trip-item">
-        <ion-skeleton-text
-          [animated]="true"
-          style="width: 100%; height: 60px"
-        ></ion-skeleton-text>
-      </ion-item>
-      } } @else if (recentTrips.length === 0) {
-      <div class="empty-state">
-        <ion-icon name="car-outline"></ion-icon>
-        <p>No hay recorridos aún</p>
-        <small>Inicia tu primer recorrido ahora</small>
-      </div>
-      } @else { @for (trip of recentTrips; track trip.id) {
-      <ion-item
-        class="trip-item"
-        [routerLink]="['/trip', trip.id]"
-        [detail]="true"
-      >
-        <div class="trip-icon" slot="start">
-          <ion-icon name="car-outline"></ion-icon>
+      <!-- Gráfico 7 días -->
+      <section class="v2-card dash-chart">
+        <h3 class="dash-chart__title">Millas últimos 7 días</h3>
+        <div class="dash-chart__wrap">
+          <canvas #chartCanvas></canvas>
         </div>
-        <ion-label>
-          <h2 class="trip-distance">
-            {{ trip.distanceMiles | number:'1.2-2' }} mi
-          </h2>
-          <p class="trip-date">{{ formatDate(trip.startTime) }}</p>
-          <p class="trip-duration">
-            {{ formatDuration(trip.durationSeconds) }}
-          </p>
-        </ion-label>
-        <ion-chip slot="end" [color]="getPurposeColor(trip.purpose)">
-          {{ getPurposeLabel(trip.purpose) }}
-        </ion-chip>
-      </ion-item>
-      } }
-    </ion-list>
-  </div>
+      </section>
 
-  <!-- Estadísticas anuales -->
-  <div class="yearly-stats">
-    <h3 class="section-title">
-      <ion-icon name="speedometer-outline"></ion-icon>
-      Resumen Anual
-    </h3>
-    <div class="yearly-stats-grid">
-      <div class="yearly-stat">
-        <span class="yearly-value"
-          >{{ $safeNavigationMigration(statistics?.totalMiles) | number:'1.0-0'
-          }}</span
-        >
-        <span class="yearly-label">Millas totales</span>
-      </div>
-      <div class="yearly-stat">
-        <span class="yearly-value">{{ statistics?.totalTrips }}</span>
-        <span class="yearly-label">Recorridos</span>
-      </div>
+      <!-- Recorridos recientes -->
+      <section class="v2-section">
+        <div class="v2-section__head">
+          <h3 class="v2-section-title">Recorridos recientes</h3>
+          <a class="v2-link" [routerLink]="['/tabs/history']">Ver todos</a>
+        </div>
 
-      <div class="yearly-stat">
-        <span class="yearly-value"
-          >{{ statistics?.totalDeductionAmount == null ? 'Sin estimación' : (statistics?.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}</span
-        >
-        <span class="yearly-label">Deducción total</span>
-      </div>
+        @if (isLoading && recentTrips.length === 0) {
+        <div class="dash-skeletons" aria-label="Cargando recorridos">
+          @for (i of [1, 2, 3]; track i) {
+          <div class="v2-skeleton"></div>
+          }
+        </div>
+        } @else if (recentTrips.length === 0) {
+        <div class="v2-list-card">
+          <div class="v2-empty">
+            <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
+            <h3>No hay recorridos aún</h3>
+            <p>Inicia tu primer recorrido ahora</p>
+          </div>
+        </div>
+        } @else {
+        <div class="v2-list-card">
+          @for (trip of recentTrips; track trip.id) {
+          <a class="v2-row dash-trip" [routerLink]="['/trip', trip.id]">
+            <span
+              class="v2-tile round neutral dash-trip__tile"
+              [attr.data-purpose]="getPurposeColor(trip.purpose)"
+            >
+              <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
+            </span>
+            <span class="v2-row__body">
+              <span class="v2-row__title">{{ getPurposeLabel(trip.purpose) }}</span>
+              <span class="v2-row__meta">
+                {{ formatDate(trip.startTime) }} · {{ formatDuration(trip.durationSeconds) }}
+              </span>
+            </span>
+            <span class="v2-row__right">
+              <span class="v2-row__value">
+                {{ trip.distanceMiles | number:'1.2-2' }} mi
+              </span>
+            </span>
+          </a>
+          }
+        </div>
+        }
+      </section>
+
+      <!-- Resumen anual -->
+      <section class="v2-section">
+        <div class="v2-section__head">
+          <h3 class="v2-section-title">Resumen {{ currentYear }}</h3>
+        </div>
+        <div class="v2-stats">
+          <div class="v2-stat mint">
+            <span class="v2-stat__label">Millas totales</span>
+            <span class="v2-stat__value"
+              >{{ $safeNavigationMigration(statistics?.totalMiles) |
+              number:'1.0-0' }}</span
+            >
+          </div>
+          <div class="v2-stat lilac">
+            <span class="v2-stat__label">Recorridos</span>
+            <span class="v2-stat__value">{{ statistics?.totalTrips }}</span>
+          </div>
+          <div class="v2-stat sky">
+            <span class="v2-stat__label">Deducción total</span>
+            <span
+              class="v2-stat__value"
+              [class.is-text]="statistics?.totalDeductionAmount == null"
+              >{{ statistics?.totalDeductionAmount == null ? 'Sin estimación' : (statistics?.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}</span
+            >
+          </div>
+        </div>
+      </section>
     </div>
   </div>
-
-  <!-- Espacio inferior para el tab bar -->
-  <div style="height: 80px"></div>
 </ion-content>

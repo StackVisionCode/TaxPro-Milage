@@ -33,16 +33,16 @@ export function passwordChangeSheet(
   const office = officeName?.trim();
   const named = !!office && !!portalUrl;
   return {
-    header: 'Update your password',
+    header: 'Actualiza tu contraseña',
     message: named
-      ? `${office} asks you to choose a new password. You'll do it on the ${office} client portal, then come back and sign in here.`
-      : "Your office asks you to choose a new password. You'll do it on your office's client portal, then come back and sign in here.",
-    openLabel: named ? `Open ${office} portal` : 'Open client portal',
-    dismissLabel: 'Not now',
+      ? `${office} te pide elegir una contraseña nueva. Lo harás en el portal de clientes de ${office}; después vuelve e inicia sesión aquí.`
+      : "Tu oficina te pide elegir una contraseña nueva. Lo harás en el portal de clientes de tu oficina; después vuelve e inicia sesión aquí.",
+    openLabel: named ? `Abrir el portal de ${office}` : 'Abrir el portal de clientes',
+    dismissLabel: 'Ahora no',
   };
 }
 
-/** Hoja "Update your password": el cambio se hace en el portal web de la oficina. */
+/** Hoja "Actualiza tu contraseña": el cambio se hace en el portal web de la oficina. */
 @Injectable({ providedIn: 'root' })
 export class PasswordChangePromptService {
   private sheets = inject(ActionSheetController);

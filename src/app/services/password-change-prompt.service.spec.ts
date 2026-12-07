@@ -16,11 +16,11 @@ describe('PasswordChangePromptService', () => {
   describe('sheet copy', () => {
     it('names the office when the portal is known', () => {
       expect(passwordChangeSheet('Acme Tax', portalUrl)).toEqual({
-        header: 'Update your password',
+        header: 'Actualiza tu contraseña',
         message:
-          "Acme Tax asks you to choose a new password. You'll do it on the Acme Tax client portal, then come back and sign in here.",
-        openLabel: 'Open Acme Tax portal',
-        dismissLabel: 'Not now',
+          "Acme Tax te pide elegir una contraseña nueva. Lo harás en el portal de clientes de Acme Tax; después vuelve e inicia sesión aquí.",
+        openLabel: 'Abrir el portal de Acme Tax',
+        dismissLabel: 'Ahora no',
       });
     });
 
@@ -28,14 +28,14 @@ describe('PasswordChangePromptService', () => {
       const sheet = passwordChangeSheet('Acme Tax', null);
 
       expect(sheet.message).toBe(
-        "Your office asks you to choose a new password. You'll do it on your office's client portal, then come back and sign in here."
+        "Tu oficina te pide elegir una contraseña nueva. Lo harás en el portal de clientes de tu oficina; después vuelve e inicia sesión aquí."
       );
-      expect(sheet.openLabel).toBe('Open client portal');
+      expect(sheet.openLabel).toBe('Abrir el portal de clientes');
     });
 
     it('uses generic copy without the office name', () => {
       expect(passwordChangeSheet('  ', portalUrl).openLabel).toBe(
-        'Open client portal'
+        'Abrir el portal de clientes'
       );
     });
   });
@@ -86,8 +86,8 @@ describe('PasswordChangePromptService', () => {
       );
 
       expect(present).toHaveBeenCalled();
-      expect(header).toBe('Update your password');
-      await press('Open Acme Tax portal');
+      expect(header).toBe('Actualiza tu contraseña');
+      await press('Abrir el portal de Acme Tax');
       expect(open).toHaveBeenCalledWith({ url: portalUrl });
     });
 
@@ -97,18 +97,18 @@ describe('PasswordChangePromptService', () => {
         'Acme Tax'
       );
 
-      await press('Open client portal');
+      await press('Abrir el portal de clientes');
       // Sin `portalUrl` la oficina no tiene subdominio activo: login central.
       expect(open).toHaveBeenCalledWith({ url: portalLoginUrl(null) });
     });
 
-    it('does nothing on "Not now"', async () => {
+    it('does nothing on "Ahora no"', async () => {
       await TestBed.inject(PasswordChangePromptService).show(
         new PasswordChangeRequiredError(portalUrl),
         'Acme Tax'
       );
 
-      expect(buttons.find((b) => b.text === 'Not now')?.role).toBe('cancel');
+      expect(buttons.find((b) => b.text === 'Ahora no')?.role).toBe('cancel');
       expect(open).not.toHaveBeenCalled();
     });
   });

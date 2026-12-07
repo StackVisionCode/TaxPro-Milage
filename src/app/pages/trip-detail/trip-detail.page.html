@@ -1,241 +1,222 @@
-<ion-header class="ion-no-border">
-  <ion-toolbar color="primary">
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/history" text=""></ion-back-button>
-    </ion-buttons>
-    <ion-title>Detalle del Viaje</ion-title>
-    <ion-buttons slot="end">
-      <ion-button (click)="showActions()" [disabled]="!trip">
-        <ion-icon name="ellipsis-vertical"></ion-icon>
-      </ion-button>
-    </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+<ion-content class="v2-content" [fullscreen]="true">
+  <!-- Barra flotante: atrás · título · acciones -->
+  <div class="td-topbar">
+    <ion-back-button
+      class="td-back"
+      defaultHref="/tabs/history"
+      text=""
+      icon="arrow-back-outline"
+      aria-label="Volver"
+    ></ion-back-button>
+    <h1 class="td-title">Detalle del viaje</h1>
+    <button
+      type="button"
+      class="v2-glass-btn"
+      (click)="showActions()"
+      [disabled]="!trip"
+      aria-label="Opciones del viaje"
+    >
+      <ion-icon name="ellipsis-vertical" aria-hidden="true"></ion-icon>
+    </button>
+  </div>
 
-<ion-content>
   <!-- Loading State -->
   @if (isLoading) {
-  <div class="loading-container">
-    <ion-spinner name="crescent" color="primary"></ion-spinner>
-    <p>Cargando viaje...</p>
+  <div class="td-state">
+    <app-infinity-loader />
+    <p>Cargando viaje…</p>
   </div>
   }
 
   <!-- Error State -->
   @if (error && !isLoading) {
-  <div class="error-container">
-    <ion-icon name="alert-circle-outline" color="danger"></ion-icon>
-    <h3>Error al cargar</h3>
-    <p>{{ error }}</p>
-    <ion-button fill="outline" (click)="loadTrip()"> Reintentar </ion-button>
+  <div class="td-state">
+    <div class="v2-empty">
+      <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+      <h3>Error al cargar</h3>
+      <p>{{ error }}</p>
+      <button
+        type="button"
+        class="v2-btn v2-btn--ghost v2-btn--sm td-retry"
+        (click)="loadTrip()"
+      >
+        Reintentar
+      </button>
+    </div>
   </div>
   }
 
   <!-- Trip Content -->
   @if (trip && !isLoading) {
-  <div class="trip-content">
+  <div class="td-content">
     <!-- Mapa con Ruta -->
-    <div class="map-container">
-      <div #mapElement class="map"></div>
+    <div class="td-hero">
+      <div #mapElement class="td-map"></div>
       @if (!mapLoaded) {
-      <div class="map-placeholder">
-        <ion-icon name="map-outline"></ion-icon>
-        <p>Cargando mapa...</p>
+      <div class="td-map-placeholder">
+        <app-infinity-loader label="Cargando mapa" />
+      </div>
+      }
+      <div class="td-hero__fade td-hero__fade--top"></div>
+      <div class="td-hero__fade td-hero__fade--bottom"></div>
+    </div>
+
+    <div class="td-body">
+      <!-- Resumen Principal -->
+      <section class="td-summary">
+        <span class="td-date">{{ formatDate(trip.startTime) }}</span>
+        <div class="td-summary__row">
+          <p class="td-distance">
+            <span class="td-distance__value"
+              >{{ trip.distanceMiles | number:'1.2-2' }}</span
+            >
+            <span class="td-distance__unit">millas</span>
+          </p>
+          <span class="td-deduction" aria-label="Deducción"
+            >{{ calculateDeduction() == null ? 'Sin tarifa' : (calculateDeduction() | number:'1.2-2') }} {{ trip?.currency }}</span
+          >
+        </div>
+      </section>
+
+      <!-- Cifras -->
+      <div class="v2-stats td-stats">
+        <div class="v2-stat">
+          <span class="v2-stat__label">Duración</span>
+          <span class="v2-stat__value"
+            >{{ formatDurationShort(trip.durationSeconds) }}</span
+          >
+        </div>
+        <div class="v2-stat">
+          <span class="v2-stat__label">Vel. prom.</span>
+          <span class="v2-stat__value"
+            >{{ trip.averageSpeedMph || 0 | number:'1.1-1' }}
+            <small>mph</small></span
+          >
+        </div>
+        <div class="v2-stat">
+          <span class="v2-stat__label">Vel. máx.</span>
+          <span class="v2-stat__value"
+            >{{ trip.maxSpeedMph || 0 | number:'1.1-1' }}
+            <small>mph</small></span
+          >
+        </div>
+      </div>
+
+      <!-- Detalles de la Ruta -->
+      <section class="v2-section">
+        <h2 class="v2-section-title">Ruta</h2>
+        <div class="v2-list-card td-route">
+          <div class="td-route__row">
+            <div class="td-route__when">
+              <span class="td-route__time">{{ formatTime(trip.startTime) }}</span>
+              <span class="td-route__label start">Inicio</span>
+            </div>
+            <span class="td-route__divider" aria-hidden="true"></span>
+            <div class="td-route__address">
+              @if (startAddress) {
+              <span>{{ startAddress }}</span>
+              }
+            </div>
+          </div>
+          <div class="td-route__row">
+            <div class="td-route__when">
+              <span class="td-route__time">{{ formatTime(trip.endTime) }}</span>
+              <span class="td-route__label end">Fin</span>
+            </div>
+            <span class="td-route__divider" aria-hidden="true"></span>
+            <div class="td-route__address">
+              @if (endAddress) {
+              <span>{{ endAddress }}</span>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Estadísticas Detalladas -->
+      <div class="v2-list-card td-details">
+        <div class="v2-row">
+          <span class="td-details__label">Propósito</span>
+          <span class="v2-badge" [attr.data-tone]="getPurposeColor(trip.purpose)"
+            >{{ getPurposeLabel(trip.purpose) }}</span
+          >
+        </div>
+        <div class="v2-row">
+          <span class="td-details__label">Distancia (km)</span>
+          <span class="td-details__value"
+            >{{ (trip.distanceMiles * 1.60934) | number:'1.2-2' }} km</span
+          >
+        </div>
+        <div class="v2-row">
+          <span class="td-details__label">Puntos GPS</span>
+          <span class="td-details__value">{{ (trip.route || []).length }}</span>
+        </div>
+      </div>
+
+      <!-- Editar Propósito -->
+      @if (isEditing) {
+      <section class="v2-card td-edit">
+        <h2 class="td-edit__title">Editar viaje</h2>
+        <div class="td-field">
+          <span class="td-field__label">Propósito</span>
+          <ion-select
+            [(ngModel)]="editPurpose"
+            interface="popover"
+            aria-label="Propósito"
+          >
+            <ion-select-option value="business">Negocios</ion-select-option>
+            <ion-select-option value="medical">Médico</ion-select-option>
+            <ion-select-option value="moving">Mudanza</ion-select-option>
+            <ion-select-option value="personal">Personal</ion-select-option>
+            <ion-select-option value="charity">Beneficencia</ion-select-option>
+          </ion-select>
+        </div>
+        <div class="td-field">
+          <span class="td-field__label">Notas</span>
+          <ion-textarea
+            [(ngModel)]="editNotes"
+            placeholder="Agregar notas sobre este viaje..."
+            aria-label="Notas"
+            [rows]="3"
+          >
+          </ion-textarea>
+        </div>
+        <div class="v2-btn-row">
+          <button
+            type="button"
+            class="v2-btn v2-btn--ghost td-cancel"
+            (click)="cancelEdit()"
+          >
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="v2-btn"
+            (click)="saveChanges()"
+            [disabled]="isSaving"
+          >
+            <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+            {{ isSaving ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </section>
+      }
+
+      <!-- Acciones Rápidas -->
+      @if (!isEditing) {
+      <div class="v2-btn-row">
+        <button type="button" class="v2-btn v2-btn--ghost" (click)="startEdit()">
+          <ion-icon name="create-outline" aria-hidden="true"></ion-icon>
+          Editar
+        </button>
+        <button type="button" class="v2-btn" (click)="shareTrip()">
+          <ion-icon name="share-outline" aria-hidden="true"></ion-icon>
+          Compartir
+        </button>
       </div>
       }
     </div>
-    <!-- Resumen Principal -->
-    <ion-card class="summary-card">
-      <ion-card-content>
-        <div class="summary-header">
-          <ion-chip [color]="getPurposeColor(trip.purpose)">
-            {{ getPurposeLabel(trip.purpose) }}
-          </ion-chip>
-          <span class="trip-date"> {{ formatDate(trip.startTime) }} </span>
-        </div>
-        <div class="main-stats">
-          <div class="stat-item">
-            <span class="stat-value"
-              >{{ formatDurationShort(trip.durationSeconds) }}</span
-            >
-            <span class="stat-label">duración</span>
-          </div>
-          <div class="stat-item primary">
-            <span class="stat-value"
-              >{{ trip.distanceMiles | number:'1.2-2' }}</span
-            >
-            <span class="stat-label">millas</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item">
-            <span class="stat-value"
-              >{{ formatDurationShort(trip.durationSeconds) }}</span
-            >
-            <span class="stat-label">duración</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item highlight">
-            <span class="stat-value"
-              >{{ calculateDeduction() == null ? 'Sin tarifa' : (calculateDeduction() | number:'1.2-2') }} {{ trip?.currency }}</span
-            >
-            <span class="stat-label">deducción</span>
-          </div>
-        </div>
-      </ion-card-content>
-    </ion-card>
-    <!-- Detalles de la Ruta -->
-    <ion-card>
-      <ion-card-header>
-        <ion-card-title>
-          <ion-icon name="navigate-outline"></ion-icon>
-          Ruta
-        </ion-card-title>
-      </ion-card-header>
-      <ion-card-content>
-        <div class="route-points">
-          <div class="route-point start">
-            <div class="point-marker start"></div>
-            <div class="point-info">
-              <span class="point-label">Inicio</span>
-              <span class="point-time">{{ formatTime(trip.startTime) }}</span>
-              @if (startAddress) {
-              <span class="point-address">{{ startAddress }}</span>
-              }
-            </div>
-          </div>
-          <div class="route-line"></div>
-          <div class="route-point end">
-            <div class="point-marker end"></div>
-            <div class="point-info">
-              <span class="point-label">Fin</span>
-              <span class="point-time">{{ formatTime(trip.endTime) }}</span>
-              @if (endAddress) {
-              <span class="point-address">{{ endAddress }}</span>
-              }
-            </div>
-          </div>
-        </div>
-      </ion-card-content>
-    </ion-card>
-    <!-- Estadísticas Detalladas -->
-    <ion-card>
-      <ion-card-header>
-        <ion-card-title>
-          <ion-icon name="analytics-outline"></ion-icon>
-          Estadísticas
-        </ion-card-title>
-      </ion-card-header>
-      <ion-card-content>
-        <ion-grid>
-          <ion-row>
-            <ion-col size="6">
-              <div class="detail-stat">
-                <ion-icon name="speedometer-outline" color="primary"></ion-icon>
-                <div class="detail-info">
-                  <span class="detail-value"
-                    >{{ trip.averageSpeedMph || 0 | number:'1.1-1' }} mph</span
-                  >
-                  <span class="detail-label">Velocidad promedio</span>
-                </div>
-              </div>
-            </ion-col>
-            <ion-col size="6">
-              <div class="detail-stat">
-                <ion-icon name="speedometer-outline" color="danger"></ion-icon>
-                <div class="detail-info">
-                  <span class="detail-value"
-                    >{{ trip.maxSpeedMph || 0 | number:'1.1-1' }} mph</span
-                  >
-                  <span class="detail-label">Velocidad máxima</span>
-                </div>
-              </div>
-            </ion-col>
-          </ion-row>
-          <ion-row>
-            <ion-col size="6">
-              <div class="detail-stat">
-                <ion-icon name="location-outline" color="secondary"></ion-icon>
-                <div class="detail-info">
-                  <span class="detail-value"
-                    >{{ (trip.route || []).length }}</span
-                  >
-                  <span class="detail-label">Puntos GPS</span>
-                </div>
-              </div>
-            </ion-col>
-            <ion-col size="6">
-              <div class="detail-stat">
-                <ion-icon name="navigate-outline" color="tertiary"></ion-icon>
-                <div class="detail-info">
-                  <span class="detail-value"
-                    >{{ (trip.distanceMiles * 1.60934) | number:'1.2-2' }}
-                    km</span
-                  >
-                  <span class="detail-label">Distancia (km)</span>
-                </div>
-              </div>
-            </ion-col>
-          </ion-row>
-        </ion-grid>
-      </ion-card-content>
-    </ion-card>
-    <!-- Editar Propósito -->
-    @if (isEditing) {
-    <ion-card>
-      <ion-card-header>
-        <ion-card-title>
-          <ion-icon name="create-outline"></ion-icon>
-          Editar Viaje
-        </ion-card-title>
-      </ion-card-header>
-      <ion-card-content>
-        <ion-list>
-          <ion-item>
-            <ion-label position="stacked">Propósito</ion-label>
-            <ion-select [(ngModel)]="editPurpose" interface="popover">
-              <ion-select-option value="business">Negocios</ion-select-option>
-              <ion-select-option value="medical">Médico</ion-select-option>
-              <ion-select-option value="moving">Mudanza</ion-select-option>
-              <ion-select-option value="personal">Personal</ion-select-option>
-              <ion-select-option value="charity">Beneficencia</ion-select-option>
-            </ion-select>
-          </ion-item>
-          <ion-item>
-            <ion-label position="stacked">Notas</ion-label>
-            <ion-textarea
-              [(ngModel)]="editNotes"
-              placeholder="Agregar notas sobre este viaje..."
-              [rows]="3"
-            >
-            </ion-textarea>
-          </ion-item>
-        </ion-list>
-        <div class="edit-actions">
-          <ion-button fill="outline" (click)="cancelEdit()">
-            <ion-icon name="close-outline" slot="start"></ion-icon>
-            Cancelar
-          </ion-button>
-          <ion-button (click)="saveChanges()" [disabled]="isSaving">
-            <ion-icon name="checkmark-outline" slot="start"></ion-icon>
-            {{ isSaving ? 'Guardando...' : 'Guardar' }}
-          </ion-button>
-        </div>
-      </ion-card-content>
-    </ion-card>
-    }
-    <!-- Acciones Rápidas -->
-    @if (!isEditing) {
-    <div class="quick-actions">
-      <ion-button fill="outline" (click)="startEdit()">
-        <ion-icon name="create-outline" slot="start"></ion-icon>
-        Editar
-      </ion-button>
-      <ion-button fill="outline" (click)="shareTrip()">
-        <ion-icon name="share-outline" slot="start"></ion-icon>
-        Compartir
-      </ion-button>
-    </div>
-    }
   </div>
   }
 </ion-content>

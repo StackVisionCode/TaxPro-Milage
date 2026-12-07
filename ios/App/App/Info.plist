@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>TaxOffix</string>
+        <string>Taxoffix Client</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -47,6 +47,10 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>TaxOffix usa la cámara para que tomes la foto de tu vehículo o tu foto de perfil.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TaxOffix accede a tus fotos para que elijas la foto de tu vehículo o tu foto de perfil.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>TaxOffix usa Face ID para verificar tu identidad al iniciar sesión.</string>
 </dict>

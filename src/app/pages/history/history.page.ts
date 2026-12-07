@@ -32,23 +32,10 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
-  IonButton,
   IonIcon,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardTitle,
+  IonInput,
   IonItem,
-  IonLabel,
   IonList,
-  IonChip,
-  IonBadge,
-  IonSearchbar,
-  IonSegment,
-  IonSegmentButton,
   IonRefresher,
   IonRefresherContent,
   IonInfiniteScroll,
@@ -56,15 +43,10 @@ import {
   IonDatetime,
   IonDatetimeButton,
   IonModal,
-  IonSpinner,
-  IonNote,
-  IonText,
   IonItemSliding,
   IonItemOptions,
   IonItemOption,
   RefresherEventDetail,
-  IonButtons,
-  IonSkeletonText,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -85,6 +67,10 @@ import {
   cashOutline,
   trendingUpOutline,
   gridOutline,
+  optionsOutline,
+  chevronDownOutline,
+  checkmarkOutline,
+  appsOutline,
 } from 'ionicons/icons';
 import {
   format,
@@ -108,21 +94,10 @@ import { environment } from '../../../environments/environment';
     CommonModule,
     FormsModule,
     IonContent,
-    IonHeader,
-    IonTitle,
-    IonToolbar,
-    IonButton,
     IonIcon,
-    IonCard,
-    IonCardContent,
+    IonInput,
     IonItem,
-    IonLabel,
     IonList,
-    IonChip,
-    IonBadge,
-    IonSearchbar,
-    IonSegment,
-    IonSegmentButton,
     IonRefresher,
     IonRefresherContent,
     IonInfiniteScroll,
@@ -130,12 +105,9 @@ import { environment } from '../../../environments/environment';
     IonDatetime,
     IonDatetimeButton,
     IonModal,
-    IonNote,
     IonItemSliding,
     IonItemOptions,
     IonItemOption,
-    IonButtons,
-    IonSkeletonText,
   ],
   templateUrl: './history.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -151,13 +123,25 @@ export class HistoryPage implements OnInit {
   allTrips = signal<Trip[]>([]);
 
   // Filtros
-  showFilters = signal(true);
-  searchQuery = '';
-  startDate: string;
-  endDate: string;
+  showFilters = signal(false); // v2: los filtros rápidos ya están siempre visibles
+  // Los filtros se guardan en señales: `filteredTrips` es un `computed` y solo se recalcula cuando
+  // cambia una señal. Antes eran propiedades normales y tocar un filtro no cambiaba la lista.
+  private readonly searchQuerySignal = signal('');
+  private readonly startDateSignal = signal('');
+  private readonly endDateSignal = signal('');
+  private readonly selectedPurposeSignal = signal('all');
+  private readonly activeQuickFilterSignal = signal('month');
+  get searchQuery(): string { return this.searchQuerySignal(); }
+  set searchQuery(value: string) { this.searchQuerySignal.set(value ?? ''); }
+  get startDate(): string { return this.startDateSignal(); }
+  set startDate(value: string) { this.startDateSignal.set(value); }
+  get endDate(): string { return this.endDateSignal(); }
+  set endDate(value: string) { this.endDateSignal.set(value); }
+  get selectedPurpose(): string { return this.selectedPurposeSignal(); }
+  set selectedPurpose(value: string) { this.selectedPurposeSignal.set(value); }
+  get activeQuickFilter(): string { return this.activeQuickFilterSignal(); }
+  set activeQuickFilter(value: string) { this.activeQuickFilterSignal.set(value); }
   today: string;
-  selectedPurpose: string = 'all';
-  activeQuickFilter: string = 'month';
   viewMode: 'list' | 'calendar' = 'list';
 
   // Paginación
@@ -233,6 +217,10 @@ export class HistoryPage implements OnInit {
       cashOutline,
       trendingUpOutline,
       gridOutline,
+      optionsOutline,
+      chevronDownOutline,
+      checkmarkOutline,
+      appsOutline,
     });
 
     // Inicializar fechas
@@ -260,7 +248,8 @@ export class HistoryPage implements OnInit {
 
     try {
       const trips = await firstValueFrom(this.tripService.getTrips());
-      this.allTrips.set(trips);
+      // Los recorridos que quedarían en "0.00 mi" (arranques sin movimiento) no se listan ni se cuentan
+      this.allTrips.set(trips.filter((trip) => (trip.distanceMiles ?? 0) >= 0.005));
       console.log('📋 Viajes cargados:', trips.length);
     } catch (error) {
       console.error('❌ Error cargando viajes:', error);
@@ -290,6 +279,23 @@ export class HistoryPage implements OnInit {
     this.activeQuickFilter = '';
   }
 
+  /** Lista desplegable de propósito */
+  readonly purposeOpen = signal(false);
+  readonly purposeOptions: { value: string; label: string; icon: string }[] = [
+    { value: 'all', label: 'Todos los propósitos', icon: 'apps-outline' },
+    { value: 'business', label: 'Negocios', icon: 'briefcase-outline' },
+    { value: 'medical', label: 'Médico', icon: 'medkit-outline' },
+    { value: 'charity', label: 'Beneficencia', icon: 'heart-outline' },
+    { value: 'moving', label: 'Mudanza', icon: 'home-outline' },
+  ];
+  purposeOption() {
+    return this.purposeOptions.find((o) => o.value === this.selectedPurpose) ?? this.purposeOptions[0];
+  }
+  choosePurpose(value: string) {
+    this.selectedPurpose = value;
+    this.purposeOpen.set(false);
+  }
+
   /**
    * Cambio en propósito
    */
@@ -305,21 +311,28 @@ export class HistoryPage implements OnInit {
     const now = new Date();
 
     switch (filter) {
-      case 'today':
-        this.startDate = new Date(now.setHours(0, 0, 0, 0)).toISOString();
-        this.endDate = this.today;
+      case 'today': {
+        const start = new Date(now);
+        start.setHours(0, 0, 0, 0);
+        this.startDate = start.toISOString();
+        this.endDate = now.toISOString();
         break;
-      case 'week':
-        this.startDate = subDays(now, 7).toISOString();
-        this.endDate = this.today;
+      }
+      case 'week': {
+        // Hoy y los 6 días anteriores, desde las 00:00
+        const start = subDays(now, 6);
+        start.setHours(0, 0, 0, 0);
+        this.startDate = start.toISOString();
+        this.endDate = now.toISOString();
         break;
+      }
       case 'month':
         this.startDate = startOfMonth(now).toISOString();
         this.endDate = endOfMonth(now).toISOString();
         break;
       case 'all':
         this.startDate = new Date('2020-01-01').toISOString();
-        this.endDate = this.today;
+        this.endDate = now.toISOString();
         break;
     }
   }

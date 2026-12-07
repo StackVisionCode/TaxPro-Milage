@@ -1,0 +1,129 @@
+name: TaxoffixMileage
+options:
+  bundleIdPrefix: com.taxoffix
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "3"
+# Único paquete de terceros: el WebRTC.xcframework de Google (distribución SPM binaria) para el
+# audio/video en vivo de llamadas y reuniones (`Datos/Portal/Medios/`). Versión fija.
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    exactVersion: 158.0.0
+targets:
+  TaxoffixMileage:
+    type: application
+    platform: iOS
+    sources:
+      - path: TaxoffixMileage
+        excludes:
+          - "**/*.md"
+      # Build web de la app (../www) para la sala de reuniones SFU (`SalaReunionWeb`). Lo copia `copiar-web.sh`.
+      - path: web
+        type: folder
+        buildPhase: resources
+      # Atributos de la actividad en vivo del recorrido, compartidos con la extensión
+      - path: Compartido
+    dependencies:
+      - package: WebRTC
+      - target: TaxoffixRecorrido
+    info:
+      path: TaxoffixMileage/Info.plist
+      properties:
+        CFBundleDisplayName: Taxoffix Client
+        CFBundleDevelopmentRegion: es
+        # Sin estas dos, XcodeGen fija 1.0 (1) y el número de compilación de arriba no llega a la app
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIImageRespectsSafeAreaInsets: false
+        UIAppFonts:
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true
+        # El recorrido en curso se muestra en la isla dinámica y en la pantalla de bloqueo
+        NSSupportsLiveActivities: true
+        # El recorrido se sigue registrando con la pantalla apagada o con otra app al frente;
+        # `audio` mantiene el sonido de una llamada o reunión en curso al bloquear el iPhone o cambiar de app
+        UIBackgroundModes:
+          - location
+          - audio
+        NSFaceIDUsageDescription: TaxOffix usa Face ID para que entres a tu cuenta sin escribir la contraseña.
+        NSLocationWhenInUseUsageDescription: TaxOffix usa tu ubicación para medir las millas de cada recorrido y calcular tu deducción de millaje.
+        NSLocationAlwaysAndWhenInUseUsageDescription: TaxOffix usa tu ubicación, también con la app en segundo plano, para registrar el recorrido completo mientras conduces y calcular tu deducción de millaje.
+        NSMotionUsageDescription: TaxOffix usa el movimiento del iPhone para detectar cuándo empiezas a conducir y proponerte registrar el recorrido.
+        NSCameraUsageDescription: La cámara se usa para tomar tu foto de perfil, la de tu vehículo, fotografiar los documentos que envías a tu oficina y verte en las videollamadas.
+        NSMicrophoneUsageDescription: El micrófono se usa para que tu oficina te escuche en llamadas y reuniones.
+        NSPhotoLibraryUsageDescription: Tus fotos se usan para elegir tu foto de perfil, la de tu vehículo y los documentos que envías a tu oficina.
+        ITSAppUsesNonExemptEncryption: false
+        # Sale del ajuste TAXOFFIX_API_URL de cada configuración (abajo). Una variable de entorno
+        # TAXOFFIX_API_URL al correr le gana (sirve para apuntar al gateway local http://localhost:5047).
+        TAXOFFIX_API_URL: $(TAXOFFIX_API_URL)
+        # Permite hablar con el gateway local (http://localhost) mientras se desarrolla; producción va por https
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.taxoffix.mileage
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+      configs:
+        # La misma API que usa la app híbrida (src/environments/environment.ts)
+        Debug:
+          TAXOFFIX_API_URL: https://api.taxoffix.io
+        Release:
+          TAXOFFIX_API_URL: https://api.taxoffix.io
+  # Extensión que dibuja el recorrido en curso en la isla dinámica y la pantalla de bloqueo
+  TaxoffixRecorrido:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ExtensionRecorrido
+      - path: Compartido
+    info:
+      path: ExtensionRecorrido/Info.plist
+      properties:
+        CFBundleDisplayName: Recorrido
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.taxoffix.mileage.recorrido
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+  TaxoffixMileageUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [TaxoffixMileageUITests]
+    dependencies:
+      - target: TaxoffixMileage
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.taxoffix.mileage.uitests
+        TEST_TARGET_NAME: TaxoffixMileage
+schemes:
+  TaxoffixMileage:
+    build:
+      targets:
+        TaxoffixMileage: all
+        TaxoffixMileageUITests: [test]
+    test:
+      targets: [TaxoffixMileageUITests]
