@@ -1,3 +1,4 @@
+import { campaignActionButton } from './campaign-action';
 import { AppNotice } from './communication.model';
 
 /**
@@ -20,6 +21,8 @@ function value(n: AppNotice, key: string): string | null {
 /** Destino de la notificación, o null si no se puede abrir nada desde la app. */
 export function noticeTarget(n: AppNotice): NoticeTarget | null {
   const id = n.resourceId || null;
+  // Aviso de campaña: su acción es una lista cerrada (hoy solo el chat).
+  if (campaignActionButton(n, 'es')?.section === 'chat') return { kind: 'conversation', id: null };
   switch ((n.resourceType ?? '').toLowerCase()) {
     case 'form_request':
     case 'client_form':

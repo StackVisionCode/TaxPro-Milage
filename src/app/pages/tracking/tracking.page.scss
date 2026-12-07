@@ -101,18 +101,9 @@ $trk-bottom-clear: calc(62px + 46px + var(--ion-safe-area-bottom, 0px));
   pointer-events: none;
 }
 
-.sync-status {
+.trk-access-banner {
   align-self: stretch;
   pointer-events: auto;
-
-  p {
-    margin: 4px 0 0;
-  }
-}
-
-.sync-status__text {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .trk-heading {

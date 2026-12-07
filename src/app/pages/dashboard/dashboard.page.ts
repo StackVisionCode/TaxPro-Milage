@@ -84,6 +84,7 @@ import { MobileSessionService } from '../../communication/mobile-session.service
 import { PortalSummaryService } from '../../portal/summary/portal-summary.service';
 import { NextStep } from '../../portal/summary/portal-summary.logic';
 import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
+import { AppAccessBannerComponent } from '../../components/app-access-banner/app-access-banner.component';
 
 /** A quién se le escribe o se le llama desde "Tu oficina". */
 interface OfficePerson {
@@ -111,6 +112,7 @@ Chart.register(...registerables);
     CommonModule,
     RouterLink,
     InfinityLoaderComponent,
+    AppAccessBannerComponent,
     CurrencyPipe,
     DecimalPipe,
     IonContent,

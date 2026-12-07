@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ICustomerLoginResponse, ICustomerTenantOption } from '../models/customer-login.interface';
+import { formatAppDate, t, tCount } from '../i18n/app-messages';
+import { ICustomerLoginResponse, ICustomerTenantOption, OfficeAvailability } from '../models/customer-login.interface';
+import { readProblem } from './api-problem';
 
 /** Qué hacer con la respuesta de POST /auth/mobile/login. */
 export type LoginOutcome =
@@ -9,6 +11,13 @@ export type LoginOutcome =
   | { kind: 'takeover'; ticket: string }
   | { kind: 'session'; accessToken: string; refreshToken: string }
   | { kind: 'invalid' };
+
+/** Texto y acción de un caso comercial (§5.2). */
+export interface AccessNotice {
+  title: string;
+  message: string;
+  portalAction: boolean;
+}
 
 /** La oficina exige verificación en dos pasos y el cliente aún no la configuró: se activa en el portal web. */
 export class MfaSetupRequiredError extends Error {
@@ -43,28 +52,81 @@ export function interpretLoginResponse(response: ICustomerLoginResponse): LoginO
   return { kind: 'invalid' };
 }
 
+export function officeAvailability(office: ICustomerTenantOption): OfficeAvailability {
+  return office.availability ?? 'Available';
+}
+
+/** Se eligen las disponibles y las que están en gracia. */
+export function isOfficeSelectable(office: ICustomerTenantOption): boolean {
+  const availability = officeAvailability(office);
+  return availability === 'Available' || availability === 'Grace';
+}
+
+/** Motivo corto bajo el nombre de la oficina en el selector. */
+export function officeStatusLabel(office: ICustomerTenantOption): string | null {
+  switch (officeAvailability(office)) {
+    case 'Grace':
+      return office.graceEndsAtUtc ? t('access.graceShort', { date: formatAppDate(office.graceEndsAtUtc) }) : null;
+    case 'ApplicationNotIncluded':
+      return t('access.notInAppShort');
+    case 'OfficePaused':
+      return t('access.officePausedShort');
+    default:
+      return null;
+  }
+}
+
+/** Detalle al tocar una oficina deshabilitada. */
+export function unavailableOfficeNotice(office: ICustomerTenantOption): AccessNotice {
+  return officeAvailability(office) === 'OfficePaused'
+    ? pausedNotice()
+    : notIncludedNotice(office.alternativeApplication);
+}
+
+/** Caso comercial de un error de Auth; null si no lo es. */
+export function applicationAccessNotice(error: unknown): AccessNotice | null {
+  const problem = readProblem(error);
+  if (problem?.code === 'Auth.SubscriptionInactive') return pausedNotice();
+  if (problem?.code !== 'Auth.ApplicationAccessNotIncluded') return null;
+  const alternative = problem.params['alternativeApplication'];
+  return notIncludedNotice(typeof alternative === 'string' ? alternative : null);
+}
+
 /** Mensaje para el cliente según el código de error de Auth; nunca el texto técnico del servidor. */
 export function loginErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof MfaSetupRequiredError)
-    return 'Tu oficina exige verificación en dos pasos. Actívala desde el portal web y vuelve a iniciar sesión aquí.';
+  if (error instanceof MfaSetupRequiredError) return t('login.mfaSetupRequired');
   if (!(error instanceof HttpErrorResponse)) return fallback;
-  if (error.status === 0) return 'No hay conexión con el servidor. Revisa tu internet.';
+  if (error.status === 0) return t('login.noConnection');
+
+  const notice = applicationAccessNotice(error);
+  if (notice) return notice.message;
 
   const body = error.error as { code?: string; retryAfterSeconds?: number } | null;
   switch (body?.code) {
-    case 'Auth.LockedOut': {
-      const minutes = Math.max(1, Math.ceil((body.retryAfterSeconds ?? 60) / 60));
-      return `Demasiados intentos. Intenta de nuevo en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
-    }
+    case 'Auth.LockedOut':
+      return tCount('login.lockedOut', Math.max(1, Math.ceil((body.retryAfterSeconds ?? 60) / 60)));
     case 'Auth.Invalid':
-      return 'Correo o contraseña incorrectos.';
+      return t('login.invalid');
     case 'Auth.MfaInvalid':
-      return 'El código es incorrecto o venció.';
+      return t('login.mfaInvalid');
     case 'Auth.HandoffInvalid':
-      return 'El inicio de sesión venció. Vuelve a ingresar tu correo y contraseña.';
+      return t('login.handoffInvalid');
     case 'Auth.TakeoverInvalid':
-      return 'La confirmación venció. Vuelve a iniciar sesión.';
+      return t('login.takeoverInvalid');
     default:
       return fallback;
   }
+}
+
+function notIncludedNotice(alternative: string | null | undefined): AccessNotice {
+  const portal = alternative === 'client_portal';
+  return {
+    title: t('access.notIncludedTitle'),
+    message: t(portal ? 'access.notIncludedUsePortal' : 'access.notIncludedContact'),
+    portalAction: portal,
+  };
+}
+
+function pausedNotice(): AccessNotice {
+  return { title: t('access.officePausedShort'), message: t('access.officePaused'), portalAction: false };
 }

@@ -40,6 +40,7 @@ import {
 } from 'ionicons/icons';
 import { Preferences } from '@capacitor/preferences';
 import { Browser } from '@capacitor/browser';
+import { noticeText, resolveLang } from '../notification-settings/notification-settings.texts';
 
 interface SettingsItem {
   icon: string;
@@ -80,6 +81,11 @@ export class SettingsPage implements OnInit {
           action: 'customization',
         },
         { icon: 'link-outline', label: 'Enlaces', action: 'links' },
+        {
+          icon: 'notifications-outline',
+          label: noticeText('menuItem', resolveLang(navigator.language)),
+          action: 'notifications',
+        },
       ],
     },
     {
@@ -172,6 +178,7 @@ export class SettingsPage implements OnInit {
 
       const language = await Preferences.get({ key: 'language' });
       this.language = language.value || 'es';
+      this.setNotificationsLabel(resolveLang(language.value || navigator.language));
 
       const fontSize = await Preferences.get({ key: 'fontSize' });
       this.fontSize = fontSize.value || 'medium';
@@ -181,6 +188,12 @@ export class SettingsPage implements OnInit {
     } catch (error) {
       console.error('Error loading settings:', error);
     }
+  }
+
+  /** Rótulo del acceso a Notificaciones en el idioma de la app. */
+  private setNotificationsLabel(lang: 'en' | 'es') {
+    const item = this.sections[0].items.find((i) => i.action === 'notifications');
+    if (item) item.label = noticeText('menuItem', lang);
   }
 
   async onItemClick(action: string) {
@@ -196,6 +209,9 @@ export class SettingsPage implements OnInit {
         break;
       case 'links':
         this.showLinksSettings();
+        break;
+      case 'notifications':
+        this.router.navigate(['/tabs/notification-settings']);
         break;
       case 'switch-account':
         this.showSwitchAccountAlert();

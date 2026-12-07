@@ -40,17 +40,7 @@
        CABECERA SOBRE EL MAPA (sincronización + título del estado)
        ============================================================ -->
   <div class="trk-top">
-    @if (pendingSync() > 0) {
-    <div class="sync-status v2-banner info" role="status">
-      <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
-      <div class="sync-status__text">
-        Sincronizacion pendiente: {{ pendingSync() }} operaciones.
-        @if (syncError()) {
-        <p>{{ syncError() }}</p>
-        }
-      </div>
-    </div>
-    }
+    <app-access-banner class="trk-access-banner"></app-access-banner>
 
     @if (!trackingState()?.isTracking) {
     <div class="trk-heading">

@@ -551,3 +551,33 @@ ion-input.login-field {
   text-align: center;
   color: rgba(255, 255, 255, 0.85);
 }
+
+/* Oficina sin acceso a la app y acciones del aviso (abrir el portal, exportar viajes) */
+.office-card.unavailable {
+  opacity: 0.6;
+}
+
+.office-card__status {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--v2-muted);
+}
+
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 22px;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+  }
+}

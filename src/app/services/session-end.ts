@@ -1,27 +1,44 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { environment } from '../../environments/environment';
+import { AppMessageKey, t } from '../i18n/app-messages';
+import { readProblem } from './api-problem';
 
-/** Motivo con que Auth rechaza el refresh (campo `reason` del ProblemDetails). */
-export type SessionEndReason = 'password_change' | 'admin_revoke' | 'mfa_reset_by_office' | 'generic';
+/** Motivo con que Auth rechaza el refresh (campo `reason` del ProblemDetails, o el código). */
+export type SessionEndReason =
+  | 'password_change'
+  | 'admin_revoke'
+  | 'mfa_reset_by_office'
+  | 'application_access_removed'
+  | 'office_paused'
+  | 'absolute_lifetime'
+  | 'generic';
 
-export const NO_CONNECTION_MESSAGE = "Sin conexión. Lo intentaremos de nuevo cuando vuelvas a estar en línea.";
-export const QUICK_SIGN_IN_OFF_MESSAGE =
-  'El acceso rápido se desactivó porque tu sesión terminó. Inicia sesión con tu contraseña para volver a activarlo.';
-export const FORGOT_PASSWORD_HINT = "Restablécela en el portal de clientes de tu oficina.";
+export const noConnectionMessage = () => t('session.noConnection');
+export const quickSignInOffMessage = () => t('session.quickSignInOff');
+export const forgotPasswordHint = () => t('session.forgotHint');
 
-const SIGNED_OUT_MESSAGE = 'Se cerró tu sesión. Inicia sesión de nuevo para continuar.';
-const MESSAGES: Record<SessionEndReason, string> = {
-  password_change: 'Tu contraseña cambió. Inicia sesión con la nueva.',
-  admin_revoke: SIGNED_OUT_MESSAGE,
-  mfa_reset_by_office: 'Se restableció tu verificación en dos pasos. Inicia sesión de nuevo para continuar.',
-  generic: SIGNED_OUT_MESSAGE,
+const MESSAGES: Record<SessionEndReason, AppMessageKey> = {
+  password_change: 'session.passwordChanged',
+  admin_revoke: 'session.signedOut',
+  mfa_reset_by_office: 'session.mfaReset',
+  application_access_removed: 'access.ended',
+  office_paused: 'access.officePaused',
+  absolute_lifetime: 'session.expired',
+  generic: 'session.signedOut',
+};
+
+// El refresh que descubre el cambio responde con código, sin `reason` de la lista.
+const CODES: Record<string, SessionEndReason> = {
+  'Auth.ApplicationAccessNotIncluded': 'application_access_removed',
+  'Auth.SubscriptionInactive': 'office_paused',
+  'Auth.SessionExpired': 'absolute_lifetime',
 };
 
 /** El servidor rechazó el refresh del login rápido: ya se borraron las credenciales biométricas. */
 export class QuickSignInDisabledError extends Error {
   constructor() {
-    super(QUICK_SIGN_IN_OFF_MESSAGE);
+    super(quickSignInOffMessage());
     this.name = 'QuickSignInDisabledError';
   }
 }
@@ -34,12 +51,15 @@ export function isTransientRefreshFailure(error: unknown): boolean {
 
 /** Motivo del rechazo; desconocido o ausente ⇒ genérico. */
 export function refreshRejectionReason(error: unknown): SessionEndReason {
-  const reason = error instanceof HttpErrorResponse ? readReason(error.error) : '';
-  return Object.prototype.hasOwnProperty.call(MESSAGES, reason) ? (reason as SessionEndReason) : 'generic';
+  const problem = readProblem(error);
+  const reason = problem?.reason ?? '';
+  if (Object.prototype.hasOwnProperty.call(MESSAGES, reason) && reason !== 'generic') return reason as SessionEndReason;
+  const code = problem?.code ?? '';
+  return Object.prototype.hasOwnProperty.call(CODES, code) ? CODES[code] : 'generic';
 }
 
 export function sessionEndMessage(reason: SessionEndReason): string {
-  return MESSAGES[reason];
+  return t(MESSAGES[reason]);
 }
 
 /** Login rápido: si el servidor rechaza el refresh se borran las credenciales; si falla la red, se conservan. */
@@ -50,7 +70,7 @@ export async function renewQuickSignIn<T>(
   try {
     return await refresh();
   } catch (error) {
-    if (isTransientRefreshFailure(error)) throw new Error(NO_CONNECTION_MESSAGE);
+    if (isTransientRefreshFailure(error)) throw new Error(noConnectionMessage());
     await forgetCredentials();
     throw new QuickSignInDisabledError();
   }
@@ -79,18 +99,4 @@ function officePortalUrl(subdomain: string | null | undefined, page: string, api
   const office = subdomain?.trim().toLowerCase();
   if (!office || !/^[a-z0-9-]+$/.test(office)) return `https://app.${baseDomain}/client`;
   return `https://${office}.${baseDomain}/portal/client/auth/${page}`;
-}
-
-function readReason(body: unknown): string {
-  if (typeof body === 'string') {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      return '';
-    }
-  }
-  if (!body || typeof body !== 'object') return '';
-  const problem = body as { reason?: unknown; extensions?: { reason?: unknown } };
-  const value = problem.reason ?? problem.extensions?.reason;
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }

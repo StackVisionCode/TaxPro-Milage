@@ -11,6 +11,7 @@ import { environment } from '../../environments/environment';
 import { CustomerTokenService } from '../services/customer-token.service';
 import { CommunicationRealtimeService } from './communication-realtime.service';
 import { AppNotice, ChatMessage, IncomingCall, accountKey } from './communication.model';
+import { campaignPushRoute } from './campaign-push-route';
 
 @Injectable({ providedIn: 'root' })
 export class MobilePushService {
@@ -182,6 +183,12 @@ export class MobilePushService {
     const claims = this.tokens.decodeToken();
     if (data['tenantId'] && data['tenantId'] !== claims?.tenant_id) return;
     if (data['recipientUserId'] && data['recipientUserId'] !== claims?.sub) return;
+    // Push de campaña: su ruta del portal se traduce a una pantalla de la app (nunca un enlace libre).
+    const campaign = campaignPushRoute(data['actionPath']);
+    if (campaign) {
+      await this.router.navigate([campaign.path], { queryParams: campaign.queryParams });
+      return;
+    }
     const section =
       typeof data['section'] === 'string' &&
       ['chat', 'calls', 'meetings', 'notifications'].includes(data['section'])

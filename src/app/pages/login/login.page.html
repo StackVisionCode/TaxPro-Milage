@@ -38,13 +38,19 @@
                 <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
                 <span>{{ errorMessage }}</span>
             </div>
+            @if (accessPortalAction) {
+            <div class="access-actions">
+                <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+            </div>
+            }
             }
 
             <!-- Lista de compañías -->
             <div class="office-list">
                 @for (office of availableOffices; track office.tenantId) {
                 <button type="button" class="office-card" (click)="selectOffice(office)" [class.disabled]="isLoading"
-                    [disabled]="isLoading">
+                    [disabled]="isLoading" [class.unavailable]="!isOfficeSelectable(office)"
+                    [attr.aria-disabled]="!isOfficeSelectable(office)">
 
                     <!-- Iniciales -->
                     <span class="v2-tile office-card__tile" aria-hidden="true">{{ getCompanyInitials(office.name) }}</span>
@@ -56,8 +62,11 @@
                             <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
                             {{ office.subdomain }}
                         </span>
-                        @if (office.mfaRequired) {
+                        @if (office.mfaRequired && isOfficeSelectable(office)) {
                         <span class="office-card__note">Requiere código de autenticación</span>
+                        }
+                        @if (officeStatusLabel(office); as status) {
+                        <span class="office-card__status">{{ status }}</span>
                         }
                     </span>
 
@@ -108,6 +117,14 @@
             <div class="v2-banner login-banner login-notice" role="status">
                 <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
                 <span>{{ noticeMessage }}</span>
+            </div>
+            }
+            @if (endedAccess) {
+            <div class="access-actions">
+                <button type="button" (click)="exportEndedTrips()">{{ text('sync.export') }}</button>
+                @if (endedAccess.portal) {
+                <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+                }
             </div>
             }
 
@@ -163,6 +180,11 @@
                     <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
                     <span>{{ errorMessage }}</span>
                 </div>
+                @if (accessPortalAction) {
+                <div class="access-actions">
+                    <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+                </div>
+                }
                 }
 
                 <!-- Botón de Login -->

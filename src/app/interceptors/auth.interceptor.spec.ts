@@ -9,7 +9,7 @@ import { environment } from '../../environments/environment';
 import { CustomerSessionRefreshService } from '../services/customer-session-refresh.service';
 import { CustomerTokenService } from '../services/customer-token.service';
 import { MobileTrackingPlatform } from '../services/mobile-tracking-platform.service';
-import { NO_CONNECTION_MESSAGE } from '../services/session-end';
+import { noConnectionMessage } from '../services/session-end';
 import { SessionEndService } from '../services/session-end.service';
 import { authInterceptor } from './auth.interceptor';
 
@@ -76,7 +76,7 @@ describe('authInterceptor', () => {
     await Promise.resolve();
     expect(removeTokens).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
-    expect(createToast).toHaveBeenCalledWith(jasmine.objectContaining({ message: NO_CONNECTION_MESSAGE }));
+    expect(createToast).toHaveBeenCalledWith(jasmine.objectContaining({ message: noConnectionMessage() }));
   });
 
   it('retries the refresh when the connection comes back', async () => {
@@ -94,7 +94,7 @@ describe('authInterceptor', () => {
     expect(removeTokens).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/login']);
     expect(TestBed.inject(SessionEndService).takeNotice()).toBe(
-      'Tu contraseña cambió. Inicia sesión con la nueva.'
+      'Your password was changed. Sign in with your new password.'
     );
   });
 
@@ -102,6 +102,6 @@ describe('authInterceptor', () => {
     refreshFailsWith(new HttpErrorResponse({ status: 401, error: { title: 'Unauthorized' } }));
     requestWithExpiredToken();
     expect(removeTokens).toHaveBeenCalled();
-    expect(TestBed.inject(SessionEndService).takeNotice()).toBe('Se cerró tu sesión. Inicia sesión de nuevo para continuar.');
+    expect(TestBed.inject(SessionEndService).takeNotice()).toBe('You were signed out. Sign in again to continue.');
   });
 });

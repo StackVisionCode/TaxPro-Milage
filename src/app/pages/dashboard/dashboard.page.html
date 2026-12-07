@@ -37,6 +37,8 @@
         <h1 class="v2-title">{{ greeting }}</h1>
       </div>
 
+      <app-access-banner></app-access-banner>
+
       <!-- Carrusel de tarjetas de vidrio: con Solicitudes va primero y Millas asoma por la derecha;
            sin Solicitudes en la cuenta, Millas es la primera (y única) tarjeta -->
       <div class="dash-cards" [class.dash-cards--single]="!hasRequests">

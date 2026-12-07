@@ -49,10 +49,19 @@ import {
   ICustomerLoginResponse,
   ICustomerTenantOption,
 } from '../../models/customer-login.interface';
-import { loginErrorMessage, PasswordChangeRequiredError } from '../../services/customer-login-outcome';
+import {
+  applicationAccessNotice,
+  isOfficeSelectable,
+  loginErrorMessage,
+  officeStatusLabel,
+  PasswordChangeRequiredError,
+  unavailableOfficeNotice,
+} from '../../services/customer-login-outcome';
 import { PasswordChangePromptService } from '../../services/password-change-prompt.service';
-import { FORGOT_PASSWORD_HINT, QuickSignInDisabledError } from '../../services/session-end';
-import { SessionEndService } from '../../services/session-end.service';
+import { forgotPasswordHint, QuickSignInDisabledError } from '../../services/session-end';
+import { EndedAccess, SessionEndService } from '../../services/session-end.service';
+import { TripExportService } from '../../services/trip-export.service';
+import { AppMessageKey, t } from '../../i18n/app-messages';
 import { Browser } from '@capacitor/browser';
 import {
   businessOutline,
@@ -90,10 +99,30 @@ export class LoginPage implements OnInit {
   private loadingController = inject(LoadingController);
   private sessionEnd = inject(SessionEndService);
   private passwordChangePrompt = inject(PasswordChangePromptService);
+  private tripExport = inject(TripExportService);
 
   // Aviso de por qué terminó la sesión
   noticeMessage = '';
-  readonly forgotPasswordHint = FORGOT_PASSWORD_HINT;
+  // Acceso a la app terminado: exportar lo pendiente y, si hay, abrir el portal.
+  endedAccess: EndedAccess | null = null;
+  // Caso comercial con portal disponible: botón «Open client portal».
+  accessPortalAction = false;
+
+  get forgotPasswordHint(): string {
+    return forgotPasswordHint();
+  }
+
+  text(key: AppMessageKey): string {
+    return t(key);
+  }
+
+  isOfficeSelectable(office: ICustomerTenantOption): boolean {
+    return isOfficeSelectable(office);
+  }
+
+  officeStatusLabel(office: ICustomerTenantOption): string | null {
+    return officeStatusLabel(office);
+  }
 
   // Formulario de login
   loginForm: FormGroup;
@@ -203,6 +232,40 @@ export class LoginPage implements OnInit {
   private showSessionEndNotice(): void {
     const notice = this.sessionEnd.takeNotice();
     if (notice) this.noticeMessage = notice;
+    const ended = this.sessionEnd.takeEndedAccess();
+    if (ended) this.endedAccess = ended;
+  }
+
+  /** Portal web de la oficina (o el login central de clientes). */
+  async openClientPortal(): Promise<void> {
+    const url = this.sessionEnd.portalLoginUrl();
+    try {
+      await Browser.open({ url });
+    } catch {
+      window.open(url, '_blank');
+    }
+  }
+
+  /** Exporta lo que la sesión cerrada dejó sin sincronizar; no borra nada. */
+  async exportEndedTrips(): Promise<void> {
+    try {
+      const result = await this.tripExport.exportPending(this.endedAccess?.scope ?? undefined);
+      if (result === 'empty') this.noticeMessage = t('sync.exportEmpty');
+    } catch {
+      this.noticeMessage = t('sync.exportFailed');
+    }
+  }
+
+  private showAccessError(error: unknown, fallback: string): void {
+    this.errorMessage = loginErrorMessage(error, fallback);
+    this.accessPortalAction = applicationAccessNotice(error)?.portalAction ?? false;
+  }
+
+  private showUnavailableOffice(office: ICustomerTenantOption): void {
+    this.sessionEnd.rememberOffice(office.subdomain);
+    const notice = unavailableOfficeNotice(office);
+    this.errorMessage = notice.message;
+    this.accessPortalAction = notice.portalAction;
   }
 
   /** Sin forgot propio: abre el del portal de la oficina (o el login central de clientes). */
@@ -272,6 +335,8 @@ export class LoginPage implements OnInit {
     this.isLoading = true;
     this.errorMessage = '';
     this.noticeMessage = '';
+    this.endedAccess = null;
+    this.accessPortalAction = false;
 
     // Limpiar localStorage antes del login
     this.authService.clearStorageBeforeLogin();
@@ -299,6 +364,13 @@ export class LoginPage implements OnInit {
           this.availableOffices = response.offices;
           this.pendingDiscoverySessionRef = response.discoverySessionRef;
 
+          // Una sola oficina sin acceso: el motivo directo, sin selector.
+          if (response.offices.length === 1 && !isOfficeSelectable(response.offices[0])) {
+            this.showUnavailableOffice(response.offices[0]);
+            this.isLoading = false;
+            return;
+          }
+
           if (response.offices.length === 1 && !response.offices[0].mfaRequired) {
             // selectOffice() is guarded by isLoading for user clicks; the initial
             // login request is still loading here, so complete the single-office
@@ -317,7 +389,7 @@ export class LoginPage implements OnInit {
       error: (error) => {
         console.error('Error en login:', error);
         if (this.promptPasswordChange(error)) return;
-        this.errorMessage = loginErrorMessage(error, 'Error al iniciar sesión');
+        this.showAccessError(error, 'Error al iniciar sesión');
         this.isLoading = false;
       },
       complete: () => {
@@ -331,6 +403,12 @@ export class LoginPage implements OnInit {
    */
   async selectOffice(office: ICustomerTenantOption): Promise<void> {
     if (!this.pendingDiscoverySessionRef || this.isLoading) return;
+    // Deshabilitada: se explica el motivo sin pedir el código.
+    if (!isOfficeSelectable(office)) {
+      this.showUnavailableOffice(office);
+      return;
+    }
+    this.accessPortalAction = false;
 
     if (office.mfaRequired) {
       const alert = await this.alertController.create({
@@ -389,7 +467,7 @@ export class LoginPage implements OnInit {
         error: (error) => {
           console.error('Error en login con oficina:', error);
           if (this.promptPasswordChange(error)) return;
-          this.errorMessage = loginErrorMessage(error, 'Error al seleccionar la oficina');
+          this.showAccessError(error, 'Error al seleccionar la oficina');
           this.isLoading = false;
         },
       });
@@ -439,7 +517,7 @@ export class LoginPage implements OnInit {
         await this.completeLoginFlow();
       },
       error: (error) => {
-        this.errorMessage = loginErrorMessage(error, 'No se pudo transferir la sesión.');
+        this.showAccessError(error, 'No se pudo transferir la sesión.');
         this.isLoading = false;
       },
     });
@@ -464,6 +542,7 @@ export class LoginPage implements OnInit {
     this.availableOffices = [];
     this.pendingDiscoverySessionRef = null;
     this.errorMessage = '';
+    this.accessPortalAction = false;
   }
 
   /**
