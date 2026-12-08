@@ -55,6 +55,8 @@ private struct CubreBarraPestanas: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Sin barra no hace falta el hueco que el contenedor deja al final de las listas
+            .contentMargins(.bottom, 0, for: .scrollContent)
             // Gesto de volver, y la barra regresa a la vez que la pantalla sale, no después
             .background { GestoAtras { cambiar($0) } }
             .onAppear { cambiar(true) }
@@ -65,6 +67,16 @@ private struct CubreBarraPestanas: ViewModifier {
         guard let pestana, cubre != cubriendo else { return }
         cubriendo = cubre
         if cubre { control?.cubrir(pestana) } else { control?.descubrir(pestana) }
+    }
+}
+
+extension EstadoApp {
+    /// Refresco al volver a una pestaña: espera a que termine el fundido, para no repintar listas a mitad de camino.
+    func trasElCambio(a destino: Pestana, _ accion: @escaping @MainActor () async -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            if pestana == destino { await accion() }
+        }
     }
 }
 

@@ -32,9 +32,11 @@ struct ContenedorPrincipal: View {
                     contenido(pestana)
                         // El hueco de `safeAreaInset` no llega al contenido de un `NavigationStack`: sin este
                         // margen el final de cada lista queda debajo de la barra
-                        .contentMargins(.bottom, barraVisible ? altoBarra : 0, for: .scrollContent)
+                        // (fijo: cambiarlo al empujar un detalle recalculaba todas las pestañas en plena transición;
+                        // `cubreBarraPestanas` lo quita en las pantallas empujadas)
+                        .contentMargins(.bottom, altoBarra, for: .scrollContent)
                         .environment(\.pestanaAnfitriona, pestana)
-                        .modifier(CambioDePestana(activa: activa, lado: lado(pestana)))
+                        .modifier(CambioDePestana(activa: activa))
                         .allowsHitTesting(activa)
                         .accessibilityHidden(!activa)
                         .zIndex(activa ? 1 : 0)
@@ -44,14 +46,20 @@ struct ContenedorPrincipal: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Velo bajo la hora y la batería: lo que se desplaza se difumina al llegar a la barra de estado
         .overlay(alignment: .top) { VeloBarraEstado() }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if barraVisible {
+        // Encima, no en el área segura: al ocultarse solo se desliza, sin cambiar el tamaño de ninguna pantalla
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
                 BarraPestanas(seleccion: seleccionEnBarra, insignias: insignias) { control.repetir(Pestana($0)) }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { altoBarra = $0 }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .offset(y: barraVisible ? 0 : altoBarra + 60)
+                    .opacity(barraVisible ? 1 : 0)
+                    .animation(.smooth(duration: 0.28), value: barraVisible)
+                    .allowsHitTesting(barraVisible)
+                    .accessibilityHidden(!barraVisible)
             }
+            .ignoresSafeArea(.keyboard)
         }
-        .animation(.smooth(duration: 0.3), value: barraVisible)
         .environment(control)
         // "Abrir" de una notificación lleva a su pantalla (antes solo decía en qué sección estaba)
         .alAbrirDestinoNotificacion { estadoApp.abrir($0) }
@@ -62,6 +70,15 @@ struct ContenedorPrincipal: View {
         .onAppear { dependencias.avisos.contenedorVisible(true) }
         .onDisappear { dependencias.avisos.contenedorVisible(false) }
         .task { await ResumenPortal(dependencias).iniciar() }
+        .task {
+            // Las demás pestañas se preparan con la app ya quieta, así el primer toque no espera a construirlas.
+            // Tracking no: al aparecer pide la ubicación y carga el mapa.
+            for pestana in [Pestana.historial, .chat, .mas, .inicio] {
+                try? await Task.sleep(for: .seconds(visitadas.count > 1 ? 0.6 : 1.5))
+                if Task.isCancelled { return }
+                visitadas.insert(pestana)
+            }
+        }
         .task {
             // La detección de conducción arranca con la app si el usuario la tiene activada en su perfil
             if dependencias.perfil.preferencias.deteccionConduccion {
@@ -74,13 +91,6 @@ struct ContenedorPrincipal: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             tecladoVisible = false
         }
-    }
-
-    /// De qué lado de la pestaña activa está: -1 izquierda, 1 derecha.
-    private func lado(_ pestana: Pestana) -> CGFloat {
-        let orden = Pestana.allCases
-        let (a, b) = (orden.firstIndex(of: pestana) ?? 0, orden.firstIndex(of: estadoApp.pestana) ?? 0)
-        return a == b ? 0 : a < b ? -1 : 1
     }
 
     /// `EstadoApp.pestana` visto como la pestaña del sistema de diseño.
@@ -96,7 +106,12 @@ struct ContenedorPrincipal: View {
         switch pestana {
         case .inicio: PantallaInicio()
         case .historial: PantallaHistorial()
-        case .tracking: PantallaTracking()
+        case .tracking:
+            // Su panel va pegado encima de la barra
+            let hueco = control.estaCubierta(.tracking) ? 0 : altoBarra
+            PantallaTracking()
+                .safeAreaPadding(.bottom, hueco)
+                .animation(.smooth(duration: 0.28), value: hueco)
         case .chat: PantallaMensajes()
         case .mas: PantallaMas()
         }
@@ -109,26 +124,16 @@ struct ContenedorPrincipal: View {
     }
 }
 
-/// Cambio de pestaña: la nueva entra deslizándose un poco desde su lado mientras aparece; la anterior se apaga
-/// debajo, con retraso, para que nunca se vea el fondo vacío. Con "Reducir movimiento" solo se funde.
+/// Cambio de pestaña: un fundido corto de la nueva sobre la anterior, que se retira cuando ya está tapada.
+/// Nada se desplaza: mover y fundir dos pantallas completas a la vez se sentía pesado.
 private struct CambioDePestana: ViewModifier {
     let activa: Bool
-    let lado: CGFloat
-
-    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
-    /// La primera visita también entra animada: se crea fuera de sitio y se coloca al aparecer.
-    @State private var colocada = false
 
     func body(content: Content) -> some View {
-        let visible = activa && colocada
         content
-            .animation(activa ? .easeOut(duration: 0.22) : .easeOut(duration: 0.12).delay(0.16)) {
-                $0.opacity(visible ? 1 : 0)
+            .animation(activa ? .easeOut(duration: 0.18) : .linear(duration: 0.01).delay(0.2)) {
+                $0.opacity(activa ? 1 : 0)
             }
-            .animation(.smooth(duration: 0.34)) {
-                $0.offset(x: reducirMovimiento || visible ? 0 : (activa ? 1 : lado) * 36)
-            }
-            .onAppear { colocada = true }
     }
 }
 

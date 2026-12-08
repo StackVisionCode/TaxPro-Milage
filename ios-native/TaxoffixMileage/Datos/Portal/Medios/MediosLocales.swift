@@ -61,6 +61,9 @@ private extension AVAuthorizationStatus {
 /// y termina el audio; aquí se decide con qué categoría y por dónde suena (auricular o altavoz).
 @MainActor
 enum AudioDeSesion {
+    /// La app activó el audio por su cuenta (tono, o llamada sin CallKit) y le toca soltarlo al terminar.
+    private static var activadoAqui = false
+
     /// Antes de crear las pistas: `.playAndRecord`; con video el modo ya saca el sonido por el altavoz.
     static func preparar(conVideo: Bool) {
         let configuracion = RTCAudioSessionConfiguration.webRTC()
@@ -68,6 +71,20 @@ enum AudioDeSesion {
         configuracion.mode = (conVideo ? AVAudioSession.Mode.videoChat : AVAudioSession.Mode.voiceChat).rawValue
         configuracion.categoryOptions = [.allowBluetooth, .allowBluetoothA2DP]
         RTCAudioSessionConfiguration.setWebRTC(configuracion)
+    }
+
+    /// Pone ya en el iPhone la categoría de `preparar`, sin activar el audio (con CallKit lo activa el sistema).
+    static func aplicar() {
+        let sesion = RTCAudioSession.sharedInstance()
+        sesion.lockForConfiguration()
+        try? sesion.setConfiguration(.webRTC())
+        sesion.unlockForConfiguration()
+    }
+
+    /// Activa el audio sin esperar a WebRTC y lo mantiene hasta `soltar()`.
+    static func activar() {
+        activadoAqui = true
+        try? AVAudioSession.sharedInstance().setActive(true)
     }
 
     /// Fuerza el altavoz o vuelve a la ruta normal (auricular, o los audífonos si hay). Con audífonos o
@@ -88,6 +105,10 @@ enum AudioDeSesion {
         sesion.lockForConfiguration()
         try? sesion.overrideOutputAudioPort(.none)
         sesion.unlockForConfiguration()
+        if activadoAqui {
+            activadoAqui = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 
@@ -252,26 +273,26 @@ final class SonidosLlamada {
         }
     }
 
-    /// Tono de espera mientras suena el teléfono de la oficina. Requiere el permiso de micrófono ya concedido.
-    func sonarSaliente(porAltavoz: Bool) {
+    /// Tono de espera mientras suena el teléfono de la oficina. El audio ya lo dejó activo `LlamadaDelSistema`.
+    func sonarSaliente() {
         detener()
         sonando = .saliente
-        let sesion = AVAudioSession.sharedInstance()
-        try? sesion.setCategory(.playAndRecord, mode: porAltavoz ? .videoChat : .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
-        try? sesion.setActive(true)
         reproducir(Self.tono(frecuencias: [440, 480], pulsos: [(2, 4)]), volumen: 0.5)
     }
 
     /// Calla lo que suene. Con `clase`, solo si lo que suena es de esa clase.
     func detener(_ clase: Clase? = nil) {
         if let clase, clase != sonando { return }
-        sonando = nil
         vibracion?.cancel()
         vibracion = nil
+        let callada = sonando
+        sonando = nil
         guard let anterior = reproductor else { return }
         anterior.stop()
         reproductor = nil
-        // El tono activó el audio por su cuenta: se devuelve (si la llamada sigue, WebRTC lo vuelve a tomar)
+        // El timbre activó el audio por su cuenta: se devuelve. El de espera NO: la llamada sigue, y con la app en
+        // segundo plano iOS no dejaría volver a abrir el micrófono.
+        guard callada == .entrante else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

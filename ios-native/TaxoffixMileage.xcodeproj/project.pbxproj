@@ -58,6 +58,7 @@
 		3E5E380327BA0EA2BE70B93B /* ServicioMensajes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E747ACF78002DDBF7EB8377 /* ServicioMensajes.swift */; };
 		3F9E966EA87ADAA924C95ED5 /* ServicioReunionesMuestra.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDA5A860256BC6200A03B0B3 /* ServicioReunionesMuestra.swift */; };
 		4202623B81D74171F0A0D6ED /* SeccionesInicio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88AF5E91182C333AB7C7B65 /* SeccionesInicio.swift */; };
+		4597C93F4675DC8624F4600C /* LlamadaDelSistema.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD527EC21F0FE20B8334BDFA /* LlamadaDelSistema.swift */; };
 		486FCC48A6404DA7BC37DDF3 /* PiezasFormulario.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DDCBF68B07A0016AF4296BD /* PiezasFormulario.swift */; };
 		49A73462080D3F7357FAD2B8 /* PantallaTicketSoporte.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F12E9BF36F384AE1C5EA74 /* PantallaTicketSoporte.swift */; };
 		49B61A518176AFC5E6DE3EED /* PiezasCalendario.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA8C256710378EEF2FC62248 /* PiezasCalendario.swift */; };
@@ -383,6 +384,7 @@
 		F9AE7B1B38954094D6E843F1 /* TaxoffixRecorrido.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TaxoffixRecorrido.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FA18F0C30536D2A64181EC2E /* PruebaEnlaceWebRTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PruebaEnlaceWebRTC.swift; sourceTree = "<group>"; };
 		FAA404FB31840511440BE6FB /* ResumenPortal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumenPortal.swift; sourceTree = "<group>"; };
+		FD527EC21F0FE20B8334BDFA /* LlamadaDelSistema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamadaDelSistema.swift; sourceTree = "<group>"; };
 		FDA5A860256BC6200A03B0B3 /* ServicioReunionesMuestra.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicioReunionesMuestra.swift; sourceTree = "<group>"; };
 		FFD681931A52F004327FEF96 /* ServicioCalendarioMuestra.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicioCalendarioMuestra.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -897,6 +899,7 @@
 			isa = PBXGroup;
 			children = (
 				8C658EA71967E2BC5BFC0A4B /* EnlacePar.swift */,
+				FD527EC21F0FE20B8334BDFA /* LlamadaDelSistema.swift */,
 				9BBB5FF700C92127E9E76844 /* MediosLocales.swift */,
 				D37A84AE4ABEF696CB259A54 /* ProveedorMediosWebRTC.swift */,
 				FA18F0C30536D2A64181EC2E /* PruebaEnlaceWebRTC.swift */,
@@ -1102,6 +1105,7 @@
 				B50F0C36D67BCF7030E36C6E /* JSON.swift in Sources */,
 				72962EDF4C126FC57B2FF273 /* LemaAnimado.swift in Sources */,
 				E4F16BA5E9B4CAC8A10C0B6E /* LienzoAcceso.swift in Sources */,
+				4597C93F4675DC8624F4600C /* LlamadaDelSistema.swift in Sources */,
 				826A4645B50523D0056FD26B /* Llavero.swift in Sources */,
 				F3C33AA17843CAD0119E027B /* LogicaCalendario.swift in Sources */,
 				C3C2CAFE00C37BB0DE9AF57E /* LogicaDocumentos.swift in Sources */,

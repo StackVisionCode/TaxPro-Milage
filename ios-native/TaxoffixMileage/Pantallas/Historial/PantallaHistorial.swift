@@ -38,7 +38,7 @@ struct PantallaHistorial: View {
         .onChange(of: barra?.repeticiones(de: .historial) ?? 0) { _, _ in ruta.removeAll() }
         // Las pestañas siguen vivas al cambiar de una a otra: al volver se recarga, como `ionViewWillEnter`.
         .onChange(of: estadoApp.pestana) { _, nueva in
-            if nueva == .historial { Task { await cargar() } }
+            if nueva == .historial { estadoApp.trasElCambio(a: .historial) { await cargar() } }
         }
     }
 

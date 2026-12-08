@@ -103,4 +103,19 @@ describe('Mobile call lifecycle', () => {
     event('call.recording.consent_requested').next({ callId: 'call-a' });
     expect(calls.consent()?.id).toBe('call-a');
   });
+  it('keeps the call with audio only in the background and restores the camera on return', () => {
+    event('call.incoming').next(incoming);
+    const audio = { enabled: true, stop: () => undefined };
+    const video = { enabled: true, stop: () => undefined };
+    calls.local.set({
+      getTracks: () => [audio, video],
+      getVideoTracks: () => [video],
+    } as unknown as MediaStream);
+    calls.videoEnabled.set(true);
+    calls.setBackground(true);
+    expect(calls.session()?.id).toBe('call-a');
+    expect([audio.enabled, video.enabled]).toEqual([true, false]);
+    calls.setBackground(false);
+    expect(video.enabled).toBeTrue();
+  });
 });

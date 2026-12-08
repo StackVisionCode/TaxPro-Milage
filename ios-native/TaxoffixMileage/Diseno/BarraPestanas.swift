@@ -96,7 +96,7 @@ struct BarraPestanas<Pestana: ElementoPestana>: View {
         }
         // Las etiquetas no crecen sin límite: la barra tiene un alto contenido.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .animation(reducirMovimiento ? nil : .spring(duration: 0.38, bounce: 0.22), value: seleccion)
+        .animation(reducirMovimiento ? nil : .spring(duration: 0.3, bounce: 0.12), value: seleccion)
         .sensoryFeedback(.selection, trigger: seleccion)
         .accessibilityElement(children: .contain)
     }

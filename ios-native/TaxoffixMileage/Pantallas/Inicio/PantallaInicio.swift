@@ -125,7 +125,7 @@ struct PantallaInicio: View {
         .task { await cargar(completo: controlBarra == nil) }
         .onChange(of: estadoApp.pestana) { _, nueva in
             // Como `ionViewWillEnter`: al volver al inicio se refrescan las cifras
-            if nueva == .inicio, !cargando { Task { await refrescarCifras() } }
+            if nueva == .inicio, !cargando { estadoApp.trasElCambio(a: .inicio) { await refrescarCifras() } }
         }
         .onChange(of: dependencias.tracking.ultimoViajeGuardado?.id) { _, nuevo in
             if nuevo != nil { Task { await cargarMillas() } }

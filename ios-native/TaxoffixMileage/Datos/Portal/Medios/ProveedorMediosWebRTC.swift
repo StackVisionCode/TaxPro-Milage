@@ -103,6 +103,9 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
     @ObservationIgnored private var cierrePendiente: Task<Void, Never>?
     @ObservationIgnored private var avisoPendiente: Task<Void, Never>?
     @ObservationIgnored private var escuchas: [Task<Void, Never>] = []
+    /// La app no está a la vista: la sesión sigue solo con audio (iOS corta la cámara).
+    @ObservationIgnored private var enSegundoPlano = false
+    @ObservationIgnored private let tiempoExtra = TiempoExtra()
 
     private var yo: String? { cuenta.idUsuario }
 
@@ -113,6 +116,30 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         self.llamadas = llamadas
         self.reuniones = reuniones
         escuchar()
+        escucharSistema()
+    }
+
+    // MARK: - Sistema (CallKit y segundo plano)
+
+    private func escucharSistema() {
+        LlamadaDelSistema.compartida.alColgar = { [weak self] in
+            guard let self, self.llamada != nil else { return }
+            Task { await self.colgarLlamada() }
+        }
+        LlamadaDelSistema.compartida.alSilenciar = { [weak self] silencio in
+            guard let self, self.llamada != nil, self.microfonoActivo == silencio else { return }
+            self.alternarMicrofono()
+        }
+        for (aviso, fuera) in [(UIApplication.didEnterBackgroundNotification, true), (UIApplication.willEnterForegroundNotification, false)] {
+            escuchas.append(Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: aviso).map({ _ in () }) {
+                    guard let self else { return }
+                    self.enSegundoPlano = fuera
+                    // El otro lado ve "cámara apagada" en vez de una imagen congelada; al volver, la cámara sigue sola
+                    if self.camaraActiva { self.publicarEstadoMedios() }
+                }
+            })
+        }
     }
 
     // MARK: - Llamadas 1:1
@@ -135,6 +162,10 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
                               subtitulo: contacto.esPreparadorPrincipal ? "Tu preparador" : nil, inicio: nil, grabando: false,
                               participantes: [Self.par(contacto.userId, nombre)])
         actualizarDispositivo()
+        tiempoExtra.pedir()
+        await LlamadaDelSistema.compartida.empezar(nombre: nombre, conVideo: tipo == .video)
+        // Colgó antes de que saliera la llamada
+        guard mia == generacion else { return }
         do {
             let iniciada = try await llamadas.iniciar(a: contacto.userId, tipo: tipo, idConversacion: idConversacion)
             guard mia == generacion, llamada != nil else {
@@ -144,7 +175,7 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
             }
             llamada?.id = iniciada.callId
             sesion?.id = iniciada.callId
-            SonidosLlamada.compartidos.sonarSaliente(porAltavoz: tipo == .video)
+            SonidosLlamada.compartidos.sonarSaliente()
         } catch {
             if mia == generacion { limpiar() }
             throw error
@@ -173,6 +204,9 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
                               subtitulo: esPreparador ? "Tu preparador" : nil, inicio: nil, grabando: false,
                               participantes: [Self.par(entrante.callerUserId, entrante.nombre)])
         actualizarDispositivo()
+        tiempoExtra.pedir()
+        await LlamadaDelSistema.compartida.empezar(nombre: entrante.nombre, conVideo: entrante.tipo == .video)
+        guard mia == generacion else { return }
         do {
             try await llamadas.aceptar(idLlamada: entrante.callId)
         } catch {
@@ -191,6 +225,10 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         // Colgar una llamada SALIENTE que aún suena es cancelar, no terminar: el servidor rechaza `call.end`
         // fuera de Accepted/Active y el teléfono de la oficina se quedaría sonando.
         let cancelando = actual.fase == .saliente
+        // Al colgar desde la pantalla de bloqueo iOS suspende la app enseguida: hay que alcanzar a avisar al servidor
+        let aviso = TiempoExtra()
+        aviso.pedir()
+        defer { aviso.soltar() }
         limpiar()
         guard let id = actual.id else { return }   // sin id aún: `iniciarLlamada` la cancela al llegar el ack
         if cancelando { try? await llamadas.cancelar(idLlamada: id) } else { try? await llamadas.terminar(idLlamada: id) }
@@ -201,6 +239,8 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         guard let actual = llamada, actual.id == estado.callId else { return }
         switch estado.status {
         case "Accepted":
+            // Se calla el tono y aún no hay audio de la llamada: sin esto iOS puede suspender la app en ese hueco
+            tiempoExtra.pedir()
             SonidosLlamada.compartidos.detener()
             llamada?.fase = .conectando
             if sesion?.fase == .llamando { sesion?.fase = .conectando }
@@ -294,6 +334,8 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
             llamada?.conectoUnaVez = true
             // El reloj arranca al conectar
             sesion?.inicio = .now
+            LlamadaDelSistema.compartida.conectada()
+            tiempoExtra.soltar()
             AudioDeSesion.usarAltavoz(altavozActivo)
         }
         // El par no recibe mi estado hasta que cambio algo: se anuncia al conectar
@@ -667,6 +709,7 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         }
         microfonoActivo = nuevo
         locales?.microfonoActivo = nuevo
+        if llamada != nil { LlamadaDelSistema.compartida.silenciar(!nuevo) }
         publicarEstadoMedios()
     }
 
@@ -761,10 +804,10 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
     private func publicarEstadoMedios() {
         if let id = llamada?.id {
             tiempoReal.emitir("call.media_status", EstadoMediosLlamada(callId: id, audioEnabled: microfonoActivo,
-                                                                       videoEnabled: camaraActiva, screenSharing: false))
+                                                                       videoEnabled: camaraActiva && !enSegundoPlano, screenSharing: false))
         } else if let actual = sala, actual.dentro {
             tiempoReal.emitir("meeting.media_status", EstadoMediosSala(meetingId: actual.id, audioEnabled: microfonoActivo,
-                                                                       videoEnabled: camaraActiva, screenSharing: false))
+                                                                       videoEnabled: camaraActiva && !enSegundoPlano, screenSharing: false))
         }
     }
 
@@ -858,6 +901,8 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         llamada = nil
         locales?.soltar()
         locales = nil
+        LlamadaDelSistema.compartida.terminar()
+        tiempoExtra.soltar()
         AudioDeSesion.soltar()
         versionVideo += 1
     }

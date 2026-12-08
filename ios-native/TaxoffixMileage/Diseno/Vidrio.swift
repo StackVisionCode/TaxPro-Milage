@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - Vidrio
-// Superficie translúcida del sistema v2: desenfoque del fondo + relleno blanco + filo blanco.
+// Superficie translúcida del sistema v2: relleno blanco translúcido + filo blanco.
 
 extension View {
     /// Pone detrás de la vista una superficie de vidrio con la forma dada.
@@ -11,7 +11,7 @@ extension View {
     /// ```
     /// - Parameters:
     ///   - forma: forma de la superficie (`Capsule()`, `Circle()`, `RoundedRectangle(...)`).
-    ///   - relleno: opacidad del blanco sobre el desenfoque (0.72 por defecto: blanco, no gris, sobre el cielo).
+    ///   - relleno: cuánto blanco lleva la superficie (0.72 por defecto: blanco, no gris, sobre el cielo).
     ///   - filo: opacidad de la línea blanca de 1 pt del borde.
     ///   - sombra: añade la sombra suave azulada de las tarjetas de vidrio.
     func vidrio<Forma: InsettableShape>(
@@ -21,10 +21,8 @@ extension View {
         sombra: Bool = false
     ) -> some View {
         background {
-            ZStack {
-                forma.fill(.ultraThinMaterial)
-                forma.fill(Color.white.opacity(relleno))
-            }
+            // Sin desenfoque en vivo: con este blanco casi no se notaba y frenaba las transiciones
+            forma.fill(Color.white.opacity(relleno + (1 - relleno) * 0.45))
             .shadow(color: sombra ? Paleta.sombra : .clear, radius: 20, x: 0, y: 16)
         }
         .overlay {

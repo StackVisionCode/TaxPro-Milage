@@ -188,7 +188,7 @@ Cada uno tiene su protocolo, `Servicio…API(api:sesion:)` y `Servicio…Muestra
 
 `Dependencias.medios` lo crea con los servicios reales y `TaxoffixMileageApp` lo inyecta con `.environment(\.proveedorMedios, …)`; con `-uiPreviewData` es nil y las pantallas lo explican. La llamada entrante y la llamada en curso se ven sobre cualquier pantalla (`presentaLlamadasEntrantes()`, una ventana propia); para llamar desde cualquier sitio: `.presentaLlamada(a: $contacto)`.
 
-No cubre: reuniones con estrategia SFU (mediasoup; la antesala ofrece el portal web sin pedir permisos), compartir la pantalla del iPhone, levantar la mano, reacciones, y recibir llamadas con la app cerrada o en segundo plano (hace falta PushKit + CallKit + push VoIP del servidor). El simulador no tiene cámara: ahí todo es solo audio.
+No cubre: reuniones con estrategia SFU (mediasoup; la antesala ofrece el portal web sin pedir permisos), compartir la pantalla del iPhone, levantar la mano, reacciones, y recibir llamadas con la app cerrada o en segundo plano (hace falta PushKit + push VoIP del servidor). Una llamada ya hecha o contestada en la app sí sigue en segundo plano: `LlamadaDelSistema` la registra en CallKit. El simulador no tiene cámara: ahí todo es solo audio.
 
 ## Notificaciones locales
 

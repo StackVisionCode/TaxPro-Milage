@@ -37,7 +37,7 @@ struct PantallaMensajes: View {
         }
         .onChange(of: barra?.repeticiones(de: .chat) ?? 0) { _, _ in ruta.removeAll() }
         .onChange(of: estadoApp.pestana) { _, nueva in
-            if nueva == .chat { Task { await servicio.cargarConversaciones() } }
+            if nueva == .chat { estadoApp.trasElCambio(a: .chat) { await servicio.cargarConversaciones() } }
         }
         // Enlace profundo (notificación → conversación)
         .onChange(of: servicio.conversacionPorAbrir, initial: true) { _, id in

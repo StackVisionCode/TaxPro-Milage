@@ -13,6 +13,8 @@ struct PantallaDetalleViaje: View {
 
     @State private var viaje: Viaje?
     @State private var cargando = true
+    /// El mapa se crea cuando la pantalla ya terminó de entrar: crearlo antes trababa la transición.
+    @State private var mapaListo = false
     @State private var mensajeError: String?
     @State private var intento = 0
     @State private var direccionInicio: String?
@@ -66,6 +68,10 @@ struct PantallaDetalleViaje: View {
         .toolbar(.hidden, for: .tabBar)
         .background { GestoAtras() }
         .task(id: intento) { await cargar() }
+        .task {
+            try? await Task.sleep(for: .milliseconds(450))
+            withAnimation(.easeOut(duration: 0.25)) { mapaListo = true }
+        }
         .confirmationDialog("Opciones", isPresented: $menuAbierto, titleVisibility: .visible) {
             Button("Editar") { iniciarEdicion() }
             Button("Compartir") { compartir() }
@@ -163,9 +169,12 @@ struct PantallaDetalleViaje: View {
                     }
                     .foregroundStyle(Paleta.sub)
                 }
+            } else if !mapaListo {
+                Paleta.cieloMedio
             } else {
                 MapaRutaViaje(ruta: viaje.route, margenArriba: 110, margenAbajo: Self.solape)
                     .id(viaje.id)
+                    .transition(.opacity)
             }
             VStack(spacing: 0) {
                 LinearGradient(

@@ -57,6 +57,8 @@ targets:
         UIBackgroundModes:
           - location
           - audio
+          # CallKit lo exige para registrar la llamada en curso (`LlamadaDelSistema`)
+          - voip
         NSFaceIDUsageDescription: TaxOffix usa Face ID para que entres a tu cuenta sin escribir la contraseña.
         NSLocationWhenInUseUsageDescription: TaxOffix usa tu ubicación para medir las millas de cada recorrido y calcular tu deducción de millaje.
         NSLocationAlwaysAndWhenInUseUsageDescription: TaxOffix usa tu ubicación, también con la app en segundo plano, para registrar el recorrido completo mientras conduces y calcular tu deducción de millaje.

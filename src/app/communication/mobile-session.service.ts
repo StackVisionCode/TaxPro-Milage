@@ -1,4 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { CommunicationRealtimeService } from './communication-realtime.service';
 import { CommunicationApiService } from './communication-api.service';
 import { CustomerTokenService } from '../services/customer-token.service';
@@ -8,6 +10,7 @@ import { MeetingSfuService } from './meeting-sfu.service';
 import { MeetingSnapshotDto, MeetingJoinAck } from './meeting.model';
 import { CallKind, IncomingCall } from './communication.model';
 import { MediaPolicyDto } from './media/media-policy.model';
+import { ongoingCall } from './ongoing-call';
 
 interface Session {
   id: string;
@@ -49,8 +52,13 @@ export class MobileSessionService {
   private generation = 0;
   private signalQueues = new Map<string, Promise<void>>();
   private starting = false;
+  private background = false;
   private sfuStarting: Promise<boolean> | null = null;
   constructor() {
+    // En un navegador cambiar de pestana no apaga la camara; en el telefono, salir de la app si
+    if (Capacitor.getPlatform() === 'android')
+      void App.addListener('appStateChange', (s) => this.setBackground(!s.isActive));
+    ongoingCall.onHangup(() => void this.hangup().catch((e) => this.fail(e)));
     this.realtime.accountChanged$.subscribe(() => this.cleanup());
     this.realtime.on<IncomingCall>('call.incoming').subscribe((dto) => {
       if (this.session()) return;
@@ -154,7 +162,7 @@ export class MobileSessionService {
     this.starting = true;
     const generation = ++this.generation;
     try {
-      await this.capture(kind === 'Video');
+      await this.capture(kind === 'Video', title);
       if (generation !== this.generation) return;
       const ack = await this.realtime.command<{ callId: string }>('call.initiate', {
         calleeUserId: peerId,
@@ -185,7 +193,7 @@ export class MobileSessionService {
     if (s?.phase !== 'incoming') return;
     const generation = this.generation;
     try {
-      await this.capture(s.kind === 'Video');
+      await this.capture(s.kind === 'Video', s.title);
       if (generation !== this.generation) return;
       await this.realtime.command('call.accept', { callId: s.id, clientKey: crypto.randomUUID() });
       if (this.session()?.id === s.id) {
@@ -212,7 +220,7 @@ export class MobileSessionService {
     });
     try {
       await this.realtime.ready();
-      await this.capture(video);
+      await this.capture(video, 'Reunion');
       if (generation !== this.generation) return;
       const ack = await this.rtc.join(meetingId, {
         audioDefault: true,
@@ -230,7 +238,7 @@ export class MobileSessionService {
       this.starting = false;
     }
   }
-  private async capture(video: boolean) {
+  private async capture(video: boolean, title: string) {
     if (!navigator.mediaDevices?.getUserMedia)
       throw new Error('Microfono y camara requieren HTTPS o una app Android instalada.');
     const generation = this.generation;
@@ -258,6 +266,22 @@ export class MobileSessionService {
     this.local.set(stream);
     this.audioEnabled.set(true);
     this.videoEnabled.set(video);
+    this.applyCamera();
+    ongoingCall.start(title);
+  }
+  /** Fuera de la app la llamada sigue solo con audio: la camara se pausa y vuelve al regresar. */
+  setBackground(background: boolean) {
+    if (this.background === background) return;
+    this.background = background;
+    if (!this.videoEnabled() || !this.local()) return;
+    this.applyCamera();
+    this.status();
+  }
+  private applyCamera() {
+    const enabled = this.videoEnabled() && !this.background;
+    this.local()
+      ?.getVideoTracks()
+      .forEach((t) => (t.enabled = enabled));
   }
   private async applySnapshot(snap: MeetingSnapshotDto) {
     const s = this.session();
@@ -424,11 +448,8 @@ export class MobileSessionService {
       if (this.sfu.isActive()) await this.sfu.replaceTrack('camera', track);
       this.local.set(new MediaStream(this.local()!.getTracks()));
     }
-    const enabled = !this.videoEnabled();
-    this.local()
-      ?.getVideoTracks()
-      .forEach((t) => (t.enabled = enabled));
-    this.videoEnabled.set(enabled);
+    this.videoEnabled.set(!this.videoEnabled());
+    this.applyCamera();
     this.status();
   }
   private status() {
@@ -437,7 +458,7 @@ export class MobileSessionService {
       this.realtime.emitNoAck(s.type === 'call' ? 'call.media_status' : 'meeting.media_status', {
         [s.type === 'call' ? 'callId' : 'meetingId']: s.id,
         audioEnabled: this.audioEnabled(),
-        videoEnabled: this.videoEnabled(),
+        videoEnabled: this.videoEnabled() && !this.background,
         screenSharing: false,
       });
   }
@@ -525,6 +546,7 @@ export class MobileSessionService {
   }
   cleanup() {
     ++this.generation;
+    ongoingCall.stop();
     for (const peer of this.peers.values()) peer.close();
     this.peers.clear();
     this.peerJobs.clear();

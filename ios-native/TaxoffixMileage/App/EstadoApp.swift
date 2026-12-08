@@ -144,12 +144,12 @@ struct RaizApp: View {
             case .comprobando:
                 PantallaArranque().transition(.opacity)
             case .sinSesion:
-                PantallaLogin().transition(.opacity.combined(with: .scale(scale: 1.04)))
+                PantallaLogin().transition(.opacity)
             case .conSesion:
-                ContenedorPrincipal().transition(.opacity.combined(with: .scale(scale: 0.97)))
+                ContenedorPrincipal().transition(.opacity)
             }
         }
-        .animation(.smooth(duration: 0.4), value: estadoApp.fase)
+        .animation(.easeOut(duration: 0.25), value: estadoApp.fase)
         .onChange(of: estadoApp.fase) { _, fase in
             // Cada sesión nueva empieza en Inicio (los servicios del portal sueltan solos los datos de la cuenta anterior)
             if fase != .conSesion { estadoApp.reiniciarNavegacion() }

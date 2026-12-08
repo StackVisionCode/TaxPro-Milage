@@ -36,7 +36,7 @@ struct PantallaMas: View {
         .onChange(of: barra?.repeticiones(de: .mas) ?? 0) { _, _ in ruta.removeAll() }
         // Las pestañas siguen vivas al cambiar de una a otra: al volver se refrescan los contadores.
         .onChange(of: estadoApp.pestana) { _, nueva in
-            if nueva == .mas { Task { await resumen.refrescar() } }
+            if nueva == .mas { estadoApp.trasElCambio(a: .mas) { await resumen.refrescar() } }
         }
         .task { await resumen.refrescar() }
         .alert("Cerrar sesión", isPresented: $confirmarCierre) {
