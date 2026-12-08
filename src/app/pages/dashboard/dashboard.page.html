@@ -125,7 +125,7 @@
                 {{ $safeNavigationMigration(statistics?.milesThisMonth) | number:'1.1-1' }} mi
                 } @else { — }
               </h2>
-              <span class="dash-hero__side">{{ monthlyDeduction == null ? 'Sin estimación' : (monthlyDeduction | currency:'USD':'symbol':'1.2-2') }}</span>
+              <span class="dash-hero__side">{{ statistics ? (statistics.deductionThisMonth | currency:'USD':'symbol':'1.2-2') : '—' }}</span>
             </div>
             }
           </div>
@@ -140,13 +140,13 @@
               }
             </div>
             <div class="dash-pair dash-pair--end">
-              <span class="dash-pair__label">Deducción del año</span>
+              <span class="dash-pair__label">Deducción estimada del año</span>
               @if (isLoading && !statistics) {
               <ion-skeleton-text [animated]="true" style="width: 64px; height: 18px"></ion-skeleton-text>
               } @else {
               <span class="dash-pair__value">
                 @if (!statistics) { — } @else {
-                {{ statistics.totalDeductionAmount == null ? 'Sin estimación' : (statistics.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}
+                {{ statistics.deductionThisYear | currency:'USD':'symbol':'1.2-2' }}
                 }
               </span>
               }
@@ -328,7 +328,7 @@
             </span>
             <span class="dash-tile__label">
               Millas en {{ monthShort }} ·
-              {{ monthlyDeduction == null ? 'Sin estimación' : (monthlyDeduction | currency:'USD':'symbol':'1.2-2') }}
+              {{ statistics ? (statistics.deductionThisMonth | currency:'USD':'symbol':'1.2-2') : '—' }}
             </span>
             }
           </div>
@@ -483,14 +483,13 @@
             <span class="v2-stat__value">{{ statistics?.totalTrips }}</span>
           </div>
           <div class="v2-stat sky">
-            <span class="v2-stat__label">Deducción total</span>
-            <span
-              class="v2-stat__value"
-              [class.is-text]="statistics?.totalDeductionAmount == null"
-              >{{ statistics?.totalDeductionAmount == null ? 'Sin estimación' : (statistics?.totalDeductionAmount | currency:'USD':'symbol':'1.2-2') }}</span
-            >
+            <span class="v2-stat__label">Deducción estimada</span>
+            <span class="v2-stat__value">{{ statistics?.totalDeductionAmount | currency:'USD':'symbol':'1.2-2' }}</span>
           </div>
         </div>
+        @if (statistics?.tripsWithoutRate; as count) {
+        <p class="dash-note">Falta la tasa del IRS para {{ count }} {{ count === 1 ? 'viaje' : 'viajes' }}; el total no {{ count === 1 ? 'lo' : 'los' }} incluye.</p>
+        }
       </section>
     </div>
   </div>

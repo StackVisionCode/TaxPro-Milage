@@ -144,9 +144,7 @@ final class ServicioTrackingGPS: ServicioTracking {
         nuevo.currentSpeed = max(0, inicial.speed) * Distancias.mphPorMetroSegundo
         nuevo.lastUpdate = FechasAPI.ms()
 
-        guard let vehiculo = try await perfil.vehiculoPredeterminado(), let idVehiculo = vehiculo.id else {
-            throw ErrorApp.mensaje("Registra un vehículo antes de iniciar el recorrido.")
-        }
+        let idVehiculo = try await vehiculoParaIniciar(ambito)
         guard sesion.ambitoActual == ambito else { throw ErrorApp.cuentaCambio("el inicio") }
         nuevo.vehicleId = idVehiculo
         try cola.registrar(nuevo)
@@ -159,6 +157,21 @@ final class ServicioTrackingGPS: ServicioTracking {
         empezarSeguimiento()
         empezarReloj()
         empezarSincronizacion()
+    }
+
+    /// El vehículo predeterminado; sin respuesta del servidor, el último que se usó en esta cuenta.
+    private func vehiculoParaIniciar(_ ambito: String) async throws -> String {
+        let clave = ClavesAlmacen.vehiculo(ambito)
+        do {
+            guard let id = try await perfil.vehiculoPredeterminado()?.id else {
+                throw ErrorApp.mensaje("Registra un vehículo antes de iniciar el recorrido.")
+            }
+            almacen.escribir(clave, id)
+            return id
+        } catch let error as ErrorAPI where error.transitorio {
+            guard let guardado = almacen.leer(clave) else { throw error }
+            return guardado
+        }
     }
 
     func pausar() async throws {
@@ -177,6 +190,7 @@ final class ServicioTrackingGPS: ServicioTracking {
         guard estado.isTracking, estado.isPaused else { return }
         try cola.registrar(estado, accion: .resume)
         estado.isPaused = false
+        estado.resumed = true
         guardarEstado()
         empezarSeguimiento()
         empezarReloj()
@@ -198,12 +212,10 @@ final class ServicioTrackingGPS: ServicioTracking {
         cancelarAutoStop()
 
         do {
-            let puntoFinal = await ubicacion.posicionUnica().map(PuntoGPS.init) ?? actual.routePoints.last
+            let posicionFinal = actual.isPaused ? nil : await ubicacion.posicionUnica()
             guard sesion.ambitoActual == ambito else { return nil }
             var final = actual
-            if !actual.isPaused, let puntoFinal, puntoFinal.timestamp > (final.routePoints.last?.timestamp ?? 0) {
-                final.routePoints.append(puntoFinal)
-            }
+            if let posicionFinal { _ = final.avanzar(PuntoGPS(posicionFinal)) }
             let guardado = try viajes.finalizarTracking(final)
             ultimoCierreAutomatico = automatico
             ultimoViajeGuardado = guardado
@@ -253,56 +265,31 @@ final class ServicioTrackingGPS: ServicioTracking {
     private func procesar(_ posicion: CLLocation) {
         guard estado.isTracking, !estado.isPaused, posicion.horizontalAccuracy >= 0 else { return }
         let punto = PuntoGPS(posicion)
-        // Posiciones poco precisas se ignoran
-        if let precision = punto.accuracy, precision > Entorno.GPS.precisionMinima { return }
-        guard let ultimo = estado.routePoints.last else { return }
-
+        var nuevo = estado
+        let avanza = nuevo.avanzar(punto)
+        // Una posición poco precisa que no alarga la ruta se ignora
+        if !avanza, (punto.accuracy ?? 0) > Entorno.GPS.precisionMinima { return }
         let mph = max(0, posicion.speed) * Distancias.mphPorMetroSegundo
-        let millasDesdeUltimo = Distancias.millas(ultimo, punto)
-        let pies = millasDesdeUltimo * 5280
-        // Conduciendo: 5 mph o más, o más de 50 pies desde el último punto
-        let conduciendo = mph >= 5 || pies > 50
-        // Movimiento leve (tráfico lento, estacionando): 2 mph o más, o más de 30 pies
-        let seMueve = mph >= 2 || pies > 30
-        let ahora = FechasAPI.ms()
+        nuevo.currentPosition = punto
+        nuevo.currentSpeed = mph
+        nuevo.lastUpdate = FechasAPI.ms()
+        estado = nuevo
+        if avanza { guardarEstado() }
 
-        if conduciendo {
-            if vehiculoDetenido {
-                vehiculoDetenido = false
-                detenidoDesde = nil
-                segundosDetenido = 0
-                cancelarAutoStop()
-            }
-            if pies >= Entorno.GPS.distanciaMinima * 3.281 {
-                estado.routePoints.append(punto)
-                estado.currentDistance += millasDesdeUltimo
-                estado.currentPosition = punto
-                estado.currentSpeed = mph
-                estado.lastUpdate = ahora
-                guardarEstado()
-            } else {
-                estado.currentPosition = punto
-                estado.currentSpeed = mph
-                estado.lastUpdate = ahora
-            }
-        } else if seMueve {
-            estado.currentPosition = punto
-            estado.currentSpeed = mph
-            estado.lastUpdate = ahora
-        } else {
-            if !vehiculoDetenido {
-                vehiculoDetenido = true
-                detenidoDesde = .now
-                programarAutoStop()
-            } else if minutosAutoStop > 0, let desde = detenidoDesde,
-                      Date.now.timeIntervalSince(desde) >= Double(minutosAutoStop) * 60 {
-                // Respaldo por si el temporizador no corrió con la app suspendida
-                ejecutarAutoStop()
-            }
-            if estado.currentSpeed != 0 {
-                estado.currentSpeed = 0
-                estado.lastUpdate = ahora
-            }
+        if avanza || mph >= 2 {
+            guard vehiculoDetenido else { return }
+            vehiculoDetenido = false
+            detenidoDesde = nil
+            segundosDetenido = 0
+            cancelarAutoStop()
+        } else if !vehiculoDetenido {
+            vehiculoDetenido = true
+            detenidoDesde = .now
+            programarAutoStop()
+        } else if minutosAutoStop > 0, let desde = detenidoDesde,
+                  Date.now.timeIntervalSince(desde) >= Double(minutosAutoStop) * 60 {
+            // Respaldo por si el temporizador no corrió con la app suspendida
+            ejecutarAutoStop()
         }
     }
 
@@ -450,7 +437,8 @@ final class ServicioTrackingGPS: ServicioTracking {
             return
         }
         guard guardado.isTracking else { return }
-        if !guardado.isPaused { try? cola.registrar(guardado, accion: .pause) }
+        // El tiempo con la app cerrada no cuenta: la pausa es a la última hora conocida
+        if !guardado.isPaused { try? cola.registrar(guardado, accion: .pause, en: guardado.lastUpdate) }
         guardado.isPaused = true
         estado = guardado
     }

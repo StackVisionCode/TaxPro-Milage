@@ -33,6 +33,7 @@ import { CustomerTokenService } from './customer-token.service';
 import { ApplicationAccessStore } from './application-access';
 import { interpretLoginResponse, MfaSetupRequiredError, PasswordChangeRequiredError } from './customer-login-outcome';
 import { QuickSignInDisabledError, renewQuickSignIn } from './session-end';
+import { BiometricSessionCopy, BiometricTokens } from './biometric-session';
 import { SessionEndService } from './session-end.service';
 import { environment } from '../../environments/environment';
 import { NativeBiometric, BiometryType } from '@capgo/capacitor-native-biometric';
@@ -71,13 +72,29 @@ export class CustomerAuthService implements OnDestroy {
   }>();
   public assignmentChanged$ = this.assignmentChangedSubject.asObservable();
 
+  private biometricCopy = new BiometricSessionCopy(
+    {
+      get: () => NativeBiometric.getCredentials({ server: environment.apiUrl }),
+      set: (credentials) => NativeBiometric.setCredentials({ ...credentials, server: environment.apiUrl }),
+    },
+    () => localStorage.getItem('biometric_login_enabled') === 'true'
+  );
+
   constructor() {
 
 
 
+    if (Capacitor.isNativePlatform()) {
+      this.biometricCopy.follow(this.customerTokenService.token$, () => ({
+        refreshToken: this.customerTokenService.refreshToken,
+        email: this.customerTokenService.getCustomerEmailFromToken(),
+        sessionExpiresAtUtc: this.customerTokenService.sessionExpiresAtUtc,
+      }));
+    }
+
     const token = this.customerTokenService.token;
     if (token) {
-      this.loadCustomerProfile().subscribe();
+      this.loadCustomerProfile().subscribe({ error: () => undefined });
     }
   }
 
@@ -449,16 +466,10 @@ export class CustomerAuthService implements OnDestroy {
 
       if (token) {
         try {
-          // Guardamos los tokens como JSON para poder recuperarlos después
-          const credentialsData = JSON.stringify({
+          await this.biometricCopy.save(this.customerTokenService.getCustomerEmailFromToken() || currentCustomer?.email || 'user', {
             accessToken: token,
-            refreshToken: refreshToken || token
-          });
-
-          await NativeBiometric.setCredentials({
-            username: currentCustomer?.email || this.customerTokenService.getCustomerEmailFromToken() || 'user',
-            password: credentialsData,
-            server: environment.apiUrl
+            refreshToken: refreshToken || token,
+            sessionExpiresAtUtc: this.customerTokenService.sessionExpiresAtUtc,
           });
           localStorage.setItem('biometric_login_enabled', 'true');
           localStorage.setItem('biometric_credentials', 'true');
@@ -505,35 +516,27 @@ export class CustomerAuthService implements OnDestroy {
       });
 
       if (credentials && credentials.password) {
-        let accessToken: string;
-        let refreshToken: string;
+        let tokens: BiometricTokens;
 
         try {
           // Intentar parsear como JSON (nuevo formato)
-          const tokensData = JSON.parse(credentials.password);
-          accessToken = tokensData.accessToken;
-          refreshToken = tokensData.refreshToken;
+          tokens = JSON.parse(credentials.password);
         } catch {
           // Si falla el parse, es el formato antiguo (solo token)
-          accessToken = credentials.password;
-          refreshToken = credentials.password;
+          tokens = { accessToken: credentials.password, refreshToken: credentials.password, sessionExpiresAtUtc: null };
         }
 
-        // Verificar si el token está expirado
-        const isTokenExpired = this.isTokenExpired(accessToken);
-
-        if (isTokenExpired) {
+        if (this.isTokenExpired(tokens.accessToken)) {
           // Rechazo del servidor: borra la biometría y avisa; por red se conserva.
           const newTokens = await renewQuickSignIn(
-            () => this.refreshTokens(refreshToken),
+            () => this.refreshTokens(tokens.refreshToken),
             () => this.setBiometricLoginEnabled(false)
           );
           if (newTokens) {
-            accessToken = newTokens.accessToken;
-            refreshToken = newTokens.refreshToken;
+            tokens = newTokens;
 
             // Actualizar credenciales biométricas con los nuevos tokens
-            await this.updateBiometricCredentials(credentials.username, accessToken, refreshToken);
+            await this.updateBiometricCredentials(credentials.username, tokens);
           } else {
             // No se pudo refrescar, el usuario debe hacer login manual
             return false;
@@ -541,7 +544,7 @@ export class CustomerAuthService implements OnDestroy {
         }
 
         // Establecer los tokens (frescos o recién refrescados)
-        this.customerTokenService.setTokens(accessToken, refreshToken);
+        this.customerTokenService.setTokens(tokens.accessToken, tokens.refreshToken, tokens.sessionExpiresAtUtc ?? null);
 
         // Cargar el perfil del usuario
         await firstValueFrom(this.loadCustomerProfile());
@@ -573,11 +576,12 @@ export class CustomerAuthService implements OnDestroy {
   /**
    * Intenta refrescar los tokens usando el refreshToken
    */
-  private async refreshTokens(refreshToken: string): Promise<{ accessToken: string; refreshToken: string } | null> {
+  private async refreshTokens(refreshToken: string): Promise<BiometricTokens | null> {
     // El error sube para distinguir rechazo del servidor de fallo de red.
     const response = await this.http.post<{
       accessToken: string;
       refreshToken: string;
+      sessionExpiresAtUtc?: string | null;
     }>(
       `${environment.apiUrl}${environment.endpoints.refreshToken}`,
       { refreshToken }
@@ -586,7 +590,8 @@ export class CustomerAuthService implements OnDestroy {
     if (response?.accessToken && response.refreshToken) {
       return {
         accessToken: response.accessToken,
-        refreshToken: response.refreshToken
+        refreshToken: response.refreshToken,
+        sessionExpiresAtUtc: response.sessionExpiresAtUtc ?? null
       };
     }
     return null;
@@ -595,18 +600,9 @@ export class CustomerAuthService implements OnDestroy {
   /**
    * Actualiza las credenciales biométricas con nuevos tokens
    */
-  private async updateBiometricCredentials(username: string, accessToken: string, refreshToken: string): Promise<void> {
+  private async updateBiometricCredentials(username: string, tokens: BiometricTokens): Promise<void> {
     try {
-      const credentialsData = JSON.stringify({
-        accessToken,
-        refreshToken
-      });
-
-      await NativeBiometric.setCredentials({
-        username,
-        password: credentialsData,
-        server: environment.apiUrl
-      });
+      await this.biometricCopy.save(username, tokens);
       console.log('Biometric credentials updated with new tokens');
     } catch (error) {
       console.error('Error updating biometric credentials:', error);

@@ -30,6 +30,9 @@ final class Dependencias {
     /// no hay con quién conectar y las pantallas lo explican en vez de fingir una llamada.
     let medios: (any ProveedorMedios)?
 
+    /// Hace sonar el iPhone con la app cerrada (push VoIP + CallKit). nil con los servicios en memoria.
+    let timbre: TimbreLlamadas?
+
     /// Notificaciones locales del iPhone (mensajes, llamadas, avisos del portal y recorrido), insignia del icono
     /// y toques sobre un aviso. Lo arranca `TaxoffixMileageApp`.
     let avisos: AvisosLocales
@@ -84,7 +87,7 @@ final class Dependencias {
     }
 
     init(autenticacion: any ServicioAutenticacion, viajes: any ServicioViajes, perfil: any ServicioPerfil,
-         tracking: any ServicioTracking, portal: Portal, medios: (any ProveedorMedios)? = nil,
+         tracking: any ServicioTracking, portal: Portal, medios: (any ProveedorMedios)? = nil, timbre: TimbreLlamadas? = nil,
          tiempoReal: TiempoReal? = nil, esMuestra: Bool, sesionWeb: SesionParaWeb? = nil,
          identidad: @escaping () -> String?) {
         self.sesionWeb = sesionWeb
@@ -103,10 +106,11 @@ final class Dependencias {
         self.reuniones = portal.reuniones
         self.soporte = portal.soporte
         self.medios = medios
+        self.timbre = timbre
         self.esMuestra = esMuestra
         self.avisos = AvisosLocales(autenticacion: autenticacion, mensajes: portal.mensajes, notificaciones: portal.notificaciones,
                                     llamadas: portal.llamadas, tracking: tracking, preferencias: perfil.preferencias,
-                                    tiempoReal: tiempoReal, esMuestra: esMuestra, identidad: identidad)
+                                    tiempoReal: tiempoReal, timbre: timbre, esMuestra: esMuestra, identidad: identidad)
     }
 
     /// Servicios reales: API de TaxOffix, llavero, CoreLocation y la cola durable de recorridos.
@@ -126,7 +130,9 @@ final class Dependencias {
         let portal = Portal.real(api: api, sesion: sesion)
         let medios = ProveedorMediosWebRTC(api: api, sesion: sesion, llamadas: portal.llamadas, reuniones: portal.reuniones)
         return Dependencias(autenticacion: autenticacion, viajes: viajes, perfil: perfil, tracking: tracking,
-                            portal: portal, medios: medios, tiempoReal: TiempoReal.compartido(api: api, sesion: sesion),
+                            portal: portal, medios: medios,
+                            timbre: TimbreLlamadas(api: api, sesion: sesion, llamadas: portal.llamadas, medios: medios),
+                            tiempoReal: TiempoReal.compartido(api: api, sesion: sesion),
                             esMuestra: false,
                             sesionWeb: SesionParaWeb(token: { sesion.tokenAcceso },
                                                      renovar: { try? await api.renovarAcceso() },

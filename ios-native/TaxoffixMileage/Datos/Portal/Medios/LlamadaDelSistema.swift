@@ -10,8 +10,8 @@ import WebRTC
 /// Con CallKit el audio lo activa el sistema (`didActivate`) y WebRTC espera ese aviso (audio manual). Si CallKit
 /// no está disponible o no avisa, la app activa el audio por su cuenta y la llamada funciona igual en pantalla.
 ///
-/// Aquí solo se registran llamadas hechas o contestadas DENTRO de la app: sonar con la app cerrada
-/// necesita además PushKit y push VoIP del servidor.
+/// También hace sonar las entrantes que trae un push VoIP (`TimbreLlamadas`). Una llamada entrante usa siempre el
+/// id del servidor: si el push llega después de contestar en la app, iOS ve que es la misma y no suena otra vez.
 @MainActor
 final class LlamadaDelSistema: NSObject {
     static let compartida = LlamadaDelSistema()
@@ -20,6 +20,25 @@ final class LlamadaDelSistema: NSObject {
     var alColgar: (() -> Void)?
     /// Se silenció (true) o se reactivó el micrófono desde el sistema.
     var alSilenciar: ((Bool) -> Void)?
+    /// Se contestó la que sonaba. `desdeLaApp`: con el botón de la app, que ya la está contestando.
+    var alContestar: ((_ id: UUID, _ desdeLaApp: Bool) -> Void)?
+    /// Se rechazó la que sonaba, o se colgó antes de que la app terminara de contestarla.
+    var alRechazar: ((UUID) -> Void)?
+
+    /// Lo que dice la pantalla de bloqueo en una llamada entrante: sin nombres.
+    static let nombreSinPersona = "Tu oficina"
+
+    /// Llamada que suena en iOS. Se queda aquí hasta que la app la toma (`empezar`) o deja de sonar.
+    private struct Entrante {
+        let id: UUID
+        let conVideo: Bool
+        var contestada = false
+    }
+    private var entrante: Entrante?
+    /// La que se contesta con el botón de la app: iOS la confirma, pero la app ya está en ello.
+    private var contestandoEnLaApp: UUID?
+    /// `actual` la hizo sonar iOS: si la retira es que alguien colgó, aunque se esté dando de alta.
+    private var actualEntrante = false
 
     private let proveedor: CXProvider
     private let control = CXCallController()
@@ -45,39 +64,95 @@ final class LlamadaDelSistema: NSObject {
         proveedor.setDelegate(self, queue: nil)
     }
 
-    /// Da de alta la llamada y vuelve cuando el audio está listo. Se llama con la app a la vista.
-    func empezar(nombre: String, conVideo: Bool) async {
-        terminar()
-        let id = UUID()
-        actual = id
-        empezando = id
-        let audio = RTCAudioSession.sharedInstance()
-        audio.useManualAudio = true
-        audio.isAudioEnabled = false
-        AudioDeSesion.preparar(conVideo: conVideo)
-        AudioDeSesion.aplicar()
+    // MARK: Entrantes por push
 
-        let accion = CXStartCallAction(call: id, handle: CXHandle(type: .generic, value: nombre))
-        accion.isVideo = conVideo
-        do {
-            try await control.request(CXTransaction(action: accion))
-        } catch {
-            print("[LlamadaDelSistema] CallKit no disponible: \(error)")
-            if actual == id { actual = nil }
+    /// Hace sonar el iPhone. `alInformar` recibe false si iOS no la dejó sonar (modo No molestar).
+    func sonar(_ id: UUID, conVideo: Bool, alInformar: @escaping @MainActor (Bool) -> Void) {
+        entrante = Entrante(id: id, conVideo: conVideo)
+        proveedor.reportNewIncomingCall(with: id, update: Self.datos(nombre: Self.nombreSinPersona, conVideo: conVideo)) { error in
+            Task { @MainActor in
+                if error != nil, self.entrante?.id == id { self.entrante = nil }
+                alInformar(error == nil)
+            }
         }
-        guard empezando == id else {
-            // Colgó mientras iOS la daba de alta
-            proveedor.reportCall(with: id, endedAt: nil, reason: .remoteEnded)
-            return
+    }
+
+    /// iOS exige informar una llamada por cada push, también la que ya no debe sonar: se retira al momento.
+    /// Si es una que iOS ya tiene, la rechaza por repetida y la de verdad sigue igual.
+    func informarSinSonar(_ id: UUID, alInformar: @escaping () -> Void) {
+        let proveedor = self.proveedor
+        proveedor.reportNewIncomingCall(with: id, update: Self.datos(nombre: Self.nombreSinPersona, conVideo: false)) { error in
+            if error == nil { proveedor.reportCall(with: id, endedAt: nil, reason: .remoteEnded) }
+            alInformar()
         }
+    }
+
+    /// Retira la que suena. No toca la llamada en curso.
+    func dejarDeSonar(_ id: UUID, motivo: CXCallEndedReason) {
+        guard entrante?.id == id else { return }
+        entrante = nil
+        proveedor.reportCall(with: id, endedAt: nil, reason: motivo)
+    }
+
+    /// La entrante sigue en iOS (sonando, o contestada y esperando a la app).
+    func sigue(_ id: UUID) -> Bool { entrante?.id == id }
+
+    private static func datos(nombre: String, conVideo: Bool) -> CXCallUpdate {
         let datos = CXCallUpdate()
+        datos.remoteHandle = CXHandle(type: .generic, value: nombre)
         datos.localizedCallerName = nombre
         datos.hasVideo = conVideo
         datos.supportsHolding = false
         datos.supportsGrouping = false
         datos.supportsUngrouping = false
         datos.supportsDTMF = false
-        if actual == id { proveedor.reportCall(with: id, updated: datos) }
+        return datos
+    }
+
+    // MARK: Llamada en curso
+
+    /// Da de alta la llamada y vuelve cuando el audio está listo. `idLlamada`: el del servidor, solo en las entrantes;
+    /// si iOS ya la está haciendo sonar, se contesta esa misma. Las salientes se llaman con la app a la vista.
+    func empezar(idLlamada: String? = nil, nombre: String, conVideo: Bool) async {
+        terminar()
+        let id = idLlamada.flatMap(UUID.init(uuidString:)) ?? UUID()
+        let delSistema = entrante?.id == id
+        let contestada = delSistema && entrante?.contestada == true
+        actual = id
+        actualEntrante = contestada
+        empezando = id
+        let audio = RTCAudioSession.sharedInstance()
+        audio.useManualAudio = true
+        audio.isAudioEnabled = contestada && audioDelSistema
+        if contestada {
+            entrante = nil
+        } else {
+            AudioDeSesion.preparar(conVideo: conVideo)
+            AudioDeSesion.aplicar()
+            let accion: CXCallAction
+            if delSistema {
+                contestandoEnLaApp = id
+                accion = CXAnswerCallAction(call: id)
+            } else {
+                let inicio = CXStartCallAction(call: id, handle: CXHandle(type: .generic, value: nombre))
+                inicio.isVideo = conVideo
+                accion = inicio
+            }
+            do {
+                try await control.request(CXTransaction(action: accion))
+            } catch {
+                print("[LlamadaDelSistema] CallKit no disponible: \(error)")
+                if delSistema { dejarDeSonar(id, motivo: .failed) }
+                contestandoEnLaApp = nil
+                if actual == id, !actualEntrante { actual = nil }
+            }
+        }
+        guard empezando == id else {
+            // Colgó mientras iOS la daba de alta
+            proveedor.reportCall(with: id, endedAt: nil, reason: .remoteEnded)
+            return
+        }
+        if actual == id { proveedor.reportCall(with: id, updated: Self.datos(nombre: nombre, conVideo: conVideo)) }
         // Normalmente tarda milisegundos
         for _ in 0..<30 where empezando == id && actual == id && !audioDelSistema { try? await Task.sleep(for: .milliseconds(50)) }
         guard empezando == id else { return }
@@ -87,7 +162,7 @@ final class LlamadaDelSistema: NSObject {
 
     /// La otra persona ya está en línea: arranca el reloj del sistema.
     func conectada() {
-        if let actual { proveedor.reportOutgoingCall(with: actual, connectedAt: nil) }
+        if let actual, !actualEntrante { proveedor.reportOutgoingCall(with: actual, connectedAt: nil) }
     }
 
     /// Lleva al sistema el botón de micrófono de la app.
@@ -103,8 +178,11 @@ final class LlamadaDelSistema: NSObject {
         empezando = nil
         if let id = actual {
             actual = nil
+            if entrante?.id == id { entrante = nil }
             proveedor.reportCall(with: id, endedAt: nil, reason: .remoteEnded)
         }
+        actualEntrante = false
+        contestandoEnLaApp = nil
         silenciosPropios.removeAll()
         // Las reuniones usan el audio automático de WebRTC
         RTCAudioSession.sharedInstance().useManualAudio = false
@@ -112,7 +190,29 @@ final class LlamadaDelSistema: NSObject {
 
     private func retiradaPorElSistema() {
         actual = nil
-        if empezando == nil { alColgar?() }
+        if empezando == nil || actualEntrante { alColgar?() }
+    }
+
+    /// iOS o la app contestaron la que sonaba. El audio se prepara antes de confirmar: iOS lo activa enseguida.
+    private func contestar(_ id: UUID) -> Bool {
+        // Aceptada a la vez en la app y en iOS: ya está contestada
+        if actual == id, actualEntrante { return true }
+        guard var llamada = entrante, llamada.id == id else { return false }
+        let desdeLaApp = contestandoEnLaApp == id
+        contestandoEnLaApp = nil
+        let audio = RTCAudioSession.sharedInstance()
+        audio.useManualAudio = true
+        AudioDeSesion.preparar(conVideo: llamada.conVideo)
+        AudioDeSesion.aplicar()
+        if desdeLaApp {
+            entrante = nil
+            if actual == id { actualEntrante = true }
+        } else {
+            llamada.contestada = true
+            entrante = llamada
+        }
+        alContestar?(id, desdeLaApp)
+        return true
     }
 
     private func audioPorCuentaPropia() {
@@ -125,6 +225,7 @@ final class LlamadaDelSistema: NSObject {
 extension LlamadaDelSistema: CXProviderDelegate {
     nonisolated func providerDidReset(_ provider: CXProvider) {
         MainActor.assumeIsolated {
+            entrante = nil
             guard actual != nil else { return }
             retiradaPorElSistema()
         }
@@ -135,10 +236,18 @@ extension LlamadaDelSistema: CXProviderDelegate {
         provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
     }
 
+    nonisolated func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        let contestada = MainActor.assumeIsolated { contestar(action.callUUID) }
+        if contestada { action.fulfill() } else { action.fail() }
+    }
+
     nonisolated func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         MainActor.assumeIsolated {
             if actual == action.callUUID {
                 retiradaPorElSistema()
+            } else if entrante?.id == action.callUUID {
+                entrante = nil
+                alRechazar?(action.callUUID)
             }
         }
         action.fulfill()

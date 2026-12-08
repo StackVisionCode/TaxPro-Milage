@@ -103,6 +103,7 @@ final class ServicioLlamadasMuestra: ServicioLlamadas {
     func cancelar(idLlamada: String) async throws {}
     func terminar(idLlamada: String) async throws {}
     func silenciarEntrante() { entrante = nil }
+    func presentar(_ llamada: LlamadaHistorial) {}
 }
 
 /// Datos de ejemplo de llamadas.

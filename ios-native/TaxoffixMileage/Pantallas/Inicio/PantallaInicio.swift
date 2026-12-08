@@ -25,7 +25,6 @@ struct PantallaInicio: View {
     @State private var contactoALlamar: ContactoOficina?
     /// Solo la primera carga muestra esqueletos; al refrescar se conservan los datos en pantalla.
     @State private var cargando = true
-    @State private var deduccionDelMes: Double?
     @State private var errorCarga: String?
     @State private var reintentando = false
     @State private var accionesAbiertas = false
@@ -229,7 +228,7 @@ struct PantallaInicio: View {
     private func tarjetaMillas(ancho: CGFloat, infinito: Bool) -> some View {
         TarjetaCarruselInicio(ancho: ancho, infinito: infinito, etiqueta: "Millas", pista: "Abre el historial de recorridos",
                               accion: { ir(.historial) }) {
-            ContenidoTarjetaMillas(estadisticas: estadisticas, deduccionDelMes: deduccionDelMes, cargando: cargandoMillas)
+            ContenidoTarjetaMillas(estadisticas: estadisticas, cargando: cargandoMillas)
         }
     }
 
@@ -367,7 +366,7 @@ struct PantallaInicio: View {
             tono: .menta,
             simbolo: "point.topleft.down.curvedto.point.bottomright.up",
             valor: estadisticas.map { FormatoInicio.millas($0.milesThisMonth, decimales: 1) } ?? "—",
-            rotulo: "Millas en \(mes) · \(deduccionDelMes.map(FormatoInicio.moneda) ?? "Sin estimación")",
+            rotulo: "Millas en \(mes) · \(estadisticas.map { FormatoInicio.moneda($0.deductionThisMonth) } ?? "—")",
             cargando: cargandoMillas,
             esquina: .init(simbolo: tracking.isTracking ? "location.north.fill" : "play.fill",
                            etiqueta: tracking.isTracking ? "Ver el recorrido en curso" : "Iniciar recorrido",
@@ -524,7 +523,6 @@ struct PantallaInicio: View {
         // Listado completo (no solo la primera página): `viajes` es el mismo listado que lee el historial
         do { try await viajes.cargarViajes() } catch { fallo = true }
         do { try await viajes.cargarEstadisticas() } catch { fallo = true }
-        deduccionDelMes = try? await viajes.estimadoDelMes()
         if !Task.isCancelled {
             errorCarga = fallo ? "No se pudieron actualizar tus datos. Desliza hacia abajo o toca Reintentar." : nil
         }
@@ -568,7 +566,6 @@ struct PantallaInicio: View {
         let viajes = dependencias.viajes
         async let calendario: Void = Self.cargarCalendario(dependencias.calendario)
         _ = try? await viajes.cargarEstadisticas()
-        deduccionDelMes = try? await viajes.estimadoDelMes()
         await calendario
     }
 }

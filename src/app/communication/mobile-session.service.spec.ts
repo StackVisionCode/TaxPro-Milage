@@ -14,6 +14,7 @@ describe('Mobile call lifecycle', () => {
   let command: jasmine.Spy;
   let account: Subject<void>;
   let leave: jasmine.Spy;
+  let callDetail: jasmine.Spy;
   const event = (name: string) => {
     if (!events.has(name)) events.set(name, new Subject());
     return events.get(name)!;
@@ -22,6 +23,7 @@ describe('Mobile call lifecycle', () => {
     events = new Map();
     command = jasmine.createSpy().and.resolveTo({});
     account = new Subject();
+    callDetail = jasmine.createSpy();
     leave = jasmine.createSpy();
     const empty = new Subject();
     TestBed.configureTestingModule({
@@ -36,7 +38,7 @@ describe('Mobile call lifecycle', () => {
             emitNoAck: () => undefined,
           },
         },
-        { provide: CommunicationApiService, useValue: {} },
+        { provide: CommunicationApiService, useValue: { callDetail } },
         { provide: CustomerTokenService, useValue: { decodeToken: () => ({ sub: 'me' }) } },
         { provide: PeerConnectionFactory, useValue: { create: () => undefined } },
         { provide: MeetingSfuService, useValue: { leave, isActive: () => false } },
@@ -77,6 +79,53 @@ describe('Mobile call lifecycle', () => {
     await calls.hangup();
     expect(command.calls.mostRecent().args[0]).toBe('call.reject');
     expect(command.calls.mostRecent().args[1].callId).toBe('call-a');
+    expect(calls.session()).toBeNull();
+  });
+  const ringing = {
+    id: 'call-a',
+    kind: 'Audio',
+    status: 'Ringing',
+    direction: 'incoming',
+    ringingAtUtc: new Date(Date.now() - 90_000).toISOString(),
+    counterpart: { userId: 'office-user', displayName: 'Maria Perez' },
+    conversationId: null,
+  };
+  it('answers from the phone screen with the app just opened', async () => {
+    callDetail.and.resolveTo(ringing);
+    const accept = spyOn(calls, 'accept').and.resolveTo();
+    const done = calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'aceptar' });
+    expect(calls.session()?.title).toBe('Tu oficina');
+    expect(calls.answering()).toBeTrue();
+    await done;
+    expect(calls.session()?.title).toBe('Maria Perez');
+    expect(accept).toHaveBeenCalledTimes(1);
+  });
+  it('tells the person when the call ended before it could be answered', async () => {
+    callDetail.and.resolveTo({ ...ringing, status: 'MissedCall' });
+    await calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'aceptar' });
+    expect(calls.session()).toBeNull();
+    expect(calls.answering()).toBeFalse();
+    expect(calls.notice()).toBe('La llamada ya terminó.');
+  });
+  it('rejects from the phone screen without opening the call', async () => {
+    event('call.incoming').next(incoming);
+    await calls.onRingAnswer({ callId: 'call-a', video: true, accion: 'rechazar' });
+    expect(command.calls.mostRecent().args[0]).toBe('call.reject');
+    expect(calls.session()).toBeNull();
+  });
+  it('shows a call that is still ringing after more than a minute', async () => {
+    callDetail.and.resolveTo(ringing);
+    await calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'mostrar' });
+    expect(calls.session()?.phase).toBe('incoming');
+  });
+  it('closes the incoming call answered elsewhere but never one in progress', async () => {
+    event('call.incoming').next(incoming);
+    event('call.state_changed').next({ callId: 'call-a', status: 'Active' });
+    await calls.onRingAnswer({ callId: 'call-a', video: true, accion: 'terminada' });
+    expect(calls.session()?.phase).toBe('active');
+    calls.cleanup();
+    event('call.incoming').next(incoming);
+    await calls.onRingAnswer({ callId: 'call-a', video: true, accion: 'terminada' });
     expect(calls.session()).toBeNull();
   });
   it('does not hide a failed hangup as successful', async () => {

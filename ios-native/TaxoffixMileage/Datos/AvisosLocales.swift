@@ -123,6 +123,8 @@ final class AvisosLocales: NSObject {
     @ObservationIgnored private let preferencias: Preferencias
     /// nil con los servicios de muestra (no hay socket).
     @ObservationIgnored private let tiempoReal: TiempoReal?
+    /// Si iOS ya enseña la llamada, sobra el aviso local.
+    @ObservationIgnored private let timbre: TimbreLlamadas?
     /// Identidad de la cuenta con sesión (`SesionCliente.identidad`); nil sin sesión.
     @ObservationIgnored private let identidad: () -> String?
     @ObservationIgnored private let esMuestra: Bool
@@ -155,7 +157,7 @@ final class AvisosLocales: NSObject {
 
     init(autenticacion: any ServicioAutenticacion, mensajes: any ServicioMensajes, notificaciones: any ServicioNotificaciones,
          llamadas: any ServicioLlamadas, tracking: any ServicioTracking, preferencias: Preferencias,
-         tiempoReal: TiempoReal?, esMuestra: Bool, identidad: @escaping () -> String?) {
+         tiempoReal: TiempoReal?, timbre: TimbreLlamadas? = nil, esMuestra: Bool, identidad: @escaping () -> String?) {
         self.autenticacion = autenticacion
         self.mensajes = mensajes
         self.notificaciones = notificaciones
@@ -163,6 +165,7 @@ final class AvisosLocales: NSObject {
         self.tracking = tracking
         self.preferencias = preferencias
         self.tiempoReal = tiempoReal
+        self.timbre = timbre
         self.esMuestra = esMuestra
         self.identidad = identidad
         super.init()
@@ -295,10 +298,10 @@ final class AvisosLocales: NSObject {
     // MARK: Llamadas y recorrido (estado observable de los servicios)
 
     private func seguirLlamada() {
-        let entrante = withObservationTracking { llamadas.entrante } onChange: { [weak self] in
+        let (entrante, delSistema) = withObservationTracking { (llamadas.entrante, timbre?.ultimaDelSistema) } onChange: { [weak self] in
             Task { @MainActor in self?.seguirLlamada() }
         }
-        if let entrante {
+        if let entrante, entrante.callId.lowercased() != delSistema {
             guard entrante.callId != idLlamadaAvisada else { return }
             idLlamadaAvisada = entrante.callId
             publicar(.llamada(entrante))

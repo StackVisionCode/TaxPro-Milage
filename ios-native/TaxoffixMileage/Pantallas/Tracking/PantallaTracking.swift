@@ -32,7 +32,7 @@ struct PantallaTracking: View {
     @State private var iniciando = false
     @State private var finalizando = false
     @State private var cambiandoPausa = false
-    /// Tarifa de la oficina para el recorrido en curso; nil mientras no se conoce.
+    /// Tasa del IRS del recorrido en curso; nil mientras no se conoce.
     @State private var tarifa: ConfiguracionMillaje?
     @State private var idViajeAtendido: String?
 
@@ -153,8 +153,8 @@ struct PantallaTracking: View {
         VStack(alignment: .leading, spacing: 10) {
             if estado.isTracking {
                 FranjaRecorridoTracking(estado: estado, subtitulo: subtitulo(estado),
-                                        deduccion: textoDeduccion(millas: estado.currentDistance),
-                                        hayTarifa: tarifa?.mileageRate != nil)
+                                        deduccion: Deducciones.textoEnCurso(proposito: estado.purpose, millas: estado.currentDistance, tasa: tarifa?.mileageRate),
+                                        hayTarifa: estado.purpose != .personal && tarifa?.mileageRate != nil)
             }
             // Con el error del mapa a la vista lo taparía; Inicio muestra los mismos avisos
             if errorMapa == nil || estado.isTracking { AvisoAccesoApp(conExportar: !estado.isTracking, breve: true) }
@@ -214,16 +214,6 @@ struct PantallaTracking: View {
         guard enRecorrido != barraOculta else { return }
         barraOculta = enRecorrido
         if enRecorrido { barraPestanas?.cubrir(.tracking) } else { barraPestanas?.descubrir(.tracking) }
-    }
-
-    /// Deducción en vivo: "+$8.36", "Sin tarifa configurada" si la oficina no tiene tarifa, nil si aún no se sabe.
-    private func textoDeduccion(millas: Double) -> String? {
-        guard let tarifa else { return nil }
-        guard let importe = Deducciones.enCurso(millas: millas, tarifa: tarifa.mileageRate) else { return Deducciones.sinTarifa }
-        guard let moneda = tarifa.currency, !moneda.isEmpty else {
-            return Deducciones.textoEnCurso(millas: millas, tarifa: tarifa.mileageRate, moneda: nil)
-        }
-        return "+" + importe.formatted(.currency(code: moneda).locale(locale))
     }
 
     // MARK: Aviso flotante
@@ -336,8 +326,7 @@ struct PantallaTracking: View {
         iniciando = true
         defer { iniciando = false }
         do {
-            // Igual que la app híbrida: primero la tarifa de la oficina para ese propósito
-            tarifa = try await dependencias.viajes.configuracionMillaje(proposito: proposito)
+            tarifa = nil
             try await tracking.iniciar(proposito: proposito)
             rutaFinal = []
             mostrar(TextosTracking.iniciado, .exito)
@@ -399,10 +388,10 @@ struct PantallaTracking: View {
         if !Task.isCancelled { rutaFinal = [] }
     }
 
-    /// Un recorrido restaurado (app reabierta) no trae la tarifa: se consulta sin bloquear la pantalla.
+    /// La tasa se consulta aparte: sin señal el recorrido arranca igual.
     private func cargarTarifaSiFalta() async {
         let estado = tracking.estado
-        guard estado.isTracking, tarifa == nil, !iniciando, let proposito = estado.purpose else { return }
+        guard estado.isTracking, tarifa == nil, let proposito = estado.purpose else { return }
         let id = estado.tripId
         guard let configuracion = try? await dependencias.viajes.configuracionMillaje(proposito: proposito) else { return }
         if tracking.estado.tripId == id, tracking.estado.isTracking, tarifa == nil { tarifa = configuracion }

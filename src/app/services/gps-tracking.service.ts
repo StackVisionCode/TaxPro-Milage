@@ -5,7 +5,7 @@
  */
 
 import { Injectable, inject, NgZone } from '@angular/core';
-import { BehaviorSubject, Observable, Subject, interval, Subscription, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, interval, Subscription } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { Geolocation, Position } from '@capacitor/geolocation';
 import { Preferences } from '@capacitor/preferences';
@@ -23,6 +23,11 @@ import { TripService } from './trip.service';
 import { TrackingApiService } from './tracking-api.service';
 import { MobileTripSyncService } from './mobile-trip-sync.service';
 import { CustomerTokenService } from './customer-token.service';
+import { MobileTrackingPlatform } from './mobile-tracking-platform.service';
+import { tripRecorder } from './trip-recorder';
+import { extendsRoute, metersBetween } from './trip-route';
+
+const METERS_PER_MILE = 1609.344;
 
 // Configuración por defecto (usada si no está en environment)
 const DEFAULT_GPS_CONFIG = {
@@ -77,12 +82,6 @@ export class GpsTrackingService {
   // Subject para detener el tracking
   private stopTracking$ = new Subject<void>();
 
-  // Timestamp de la última posición con movimiento
-  private lastMovementTime: number = 0;
-
-  // Tiempo que lleva detenido
-  private stoppedSince: number = 0;
-
   // Flag para indicar si está temporalmente detenido
   private isTemporarilyStopped: boolean = false;
 
@@ -98,13 +97,8 @@ export class GpsTrackingService {
   private autoStopMinutes: number = 5;
 
   // Control de logs para evitar spam
-  private lastLoggedPosition: { lat: number; lng: number } | null = null;
   private lastLogTime: number = 0;
   private readonly LOG_INTERVAL_MS = 10000; // Solo log cada 10 segundos máximo
-  private readonly POSITION_CHANGE_THRESHOLD = 0.0001; // ~11 metros de diferencia para considerar cambio
-
-  // Contador de puntos ignorados para debugging
-  private ignoredPointsCount: number = 0;
 
   // Sync periódico con el API
   private apiSyncSubscription: Subscription | null = null;
@@ -112,17 +106,29 @@ export class GpsTrackingService {
 
   savedTrip = {} as Trip;
 
+  // Android cerró el servicio a mitad de un viaje: la pantalla explica cómo evitarlo.
+  private interruptedSubject = new BehaviorSubject(false);
+  public interrupted$ = this.interruptedSubject.asObservable();
+  private draining: Promise<void> = Promise.resolve();
+
+  private platform = inject(MobileTrackingPlatform);
   private accountScope: string|null = null;
   constructor() {
     this.tokens.token$.subscribe(token=> {
       const next=token ? this.sync.scope() : null;
       if(this.accountScope!==next) {
-        void this.stopPositionWatcher();void this.stopDrivingDetection();this.stopTimer();this.stopApiSync();this.resetTrackingState();
+        // Al abrir la app no hay cuenta anterior: el servicio puede estar grabando un viaje y no se toca
+        if(this.accountScope) void this.stopPositionWatcher();
+        void this.stopDrivingDetection();this.stopTimer();this.stopApiSync();this.resetTrackingState();
         this.accountScope=next;
         if(next) void this.restoreTrackingState();
       }
     });
     this.loadAutoStopSetting();
+    if(tripRecorder.available()) {
+      tripRecorder.onChange(() => void this.collectRecorded());
+      void this.platform.onResume(() => void this.collectRecorded());
+    }
   }
 
   /**
@@ -276,26 +282,13 @@ export class GpsTrackingService {
       if(!await this.checkAndRequestPermissions()) throw new Error('Se necesita permiso de ubicacion.');
       await this.stopDrivingDetection();
 
-      const initialPosition = await this.getCurrentPosition();
+      const initialPosition = await this.getStartPosition();
 
       if (!initialPosition) {
         throw new Error('No se pudo obtener la ubicación inicial');
       }
 
-      const startPoint: GpsPoint = {
-        latitude: initialPosition.coords.latitude,
-        longitude: initialPosition.coords.longitude,
-        altitude: initialPosition.coords.altitude ?? undefined,
-        accuracy: initialPosition.coords.accuracy ?? undefined,
-        speed: initialPosition.coords.speed ?? undefined,
-        heading: initialPosition.coords.heading ?? undefined,
-        timestamp: initialPosition.timestamp
-      };
-
-      // Inicializar control de logs
-      this.lastLoggedPosition = { lat: startPoint.latitude, lng: startPoint.longitude };
-      this.lastLogTime = Date.now();
-      this.ignoredPointsCount = 0;
+      const startPoint = this.toPoint(initialPosition);
 
       const newState: TrackingState = {
         tripId: this.generateTripId(),
@@ -306,27 +299,33 @@ export class GpsTrackingService {
         currentPosition: startPoint,
         startTime: startPoint.timestamp,
         elapsedTime: 0,
+        elapsedBefore: 0,
+        activeSince: Date.now(),
         currentDistance: 0,
         currentSpeed: (initialPosition.coords.speed || 0) * 2.237,
         lastUpdate: Date.now()
       };
 
-      const vehicle = await firstValueFrom(this.trackingApiService.getProfileVehicle());
-      if(!vehicle?.id) throw new Error('Registra un vehiculo antes de iniciar el recorrido.');
+      const vehicleId = await this.trackingApiService.vehicleForTrip();
+      if(!vehicleId) throw new Error('Registra un vehiculo antes de iniciar el recorrido.');
       if(this.sync.scope()!==scope) throw new Error('La cuenta cambio durante el inicio.');
-      newState.vehicleId = vehicle.id;
+      newState.vehicleId = vehicleId;
       await this.sync.record(newState);
       if(this.sync.scope()!==scope) return;
       this.trackingStateSubject.next(newState);
       await this.saveTrackingState();
-      this.lastMovementTime = Date.now();
-      this.stoppedSince = 0;
       this.isTemporarilyStopped = false;
 
-      await this.startPositionWatcher();
+      try {
+        await this.startPositionWatcher();
+      } catch (error) {
+        // Sin registro de posiciones no hay viaje: no queda abierto uno vacío
+        await this.cancelTracking();
+        throw error;
+      }
       this.startTimer();
       this.startApiSync();
-      await this.saveTrackingState();
+      void this.askForNotifications();
 
       console.log('Tracking iniciado');
 
@@ -341,6 +340,7 @@ export class GpsTrackingService {
    */
   async pauseTracking(): Promise<void> {
     const scope=this.sync.scope();
+    await this.collectRecorded();
     const currentState = this.trackingStateSubject.value;
 
     if (!currentState.isTracking || currentState.isPaused) {
@@ -349,7 +349,7 @@ export class GpsTrackingService {
 
     await this.sync.record(structuredClone(currentState),'pause');
     if(this.sync.scope()!==scope) return;
-    this.trackingStateSubject.next({...currentState,isPaused:true});
+    this.trackingStateSubject.next({...currentState,isPaused:true,elapsedTime:this.elapsed(currentState)});
     await this.saveTrackingState();
 
     this.stopPositionWatcher();
@@ -371,23 +371,28 @@ export class GpsTrackingService {
 
     await this.sync.record(structuredClone(currentState),'resume');
     if(this.sync.scope()!==scope) return;
-    this.trackingStateSubject.next({...currentState,isPaused:false});
+    this.trackingStateSubject.next({...currentState,isPaused:false,elapsedBefore:currentState.elapsedTime,activeSince:Date.now(),resumed:true});
     await this.saveTrackingState();
 
-    await this.startPositionWatcher();
+    try {
+      await this.startPositionWatcher();
+    } catch (error) {
+      await this.pauseTracking();
+      throw error;
+    }
     this.startTimer();
     this.startApiSync();
 
-    this.lastMovementTime = Date.now();
-    this.stoppedSince = 0;
     this.isTemporarilyStopped = false;
   }
 
   /**
    * Detiene el tracking y finaliza el recorrido
    */
-  async stopTracking(autoStopped: boolean = false): Promise<Trip | null> {
+  async stopTracking(autoStopped: boolean = false, endedAt?: number): Promise<Trip | null> {
     const scope=this.sync.scope();
+    // Con `endedAt` el viaje ya terminó y sus posiciones están recogidas
+    if(endedAt === undefined) await this.collectRecorded();
     const currentState = this.trackingStateSubject.value;
 
     if (!currentState.isTracking) {
@@ -401,40 +406,25 @@ export class GpsTrackingService {
     this.stopTracking$.next();
 
     try {
-      const finalPosition = await this.getCurrentPosition();
-
-      let endPoint: GpsPoint;
-
-      if (finalPosition) {
-        endPoint = {
-          latitude: finalPosition.coords.latitude,
-          longitude: finalPosition.coords.longitude,
-          altitude: finalPosition.coords.altitude ?? undefined,
-          accuracy: finalPosition.coords.accuracy ?? undefined,
-          speed: finalPosition.coords.speed ?? undefined,
-          heading: finalPosition.coords.heading ?? undefined,
-          timestamp: finalPosition.timestamp
-        };
-      } else {
-        endPoint = currentState.routePoints[currentState.routePoints.length - 1];
-      }
+      const finalPosition = endedAt === undefined && !currentState.isPaused ? await this.getCurrentPosition() : null;
 
       if(this.sync.scope()!==scope) return null;
       const finalState = structuredClone(currentState);
-      if(!currentState.isPaused && endPoint.timestamp > (finalState.routePoints[finalState.routePoints.length-1]?.timestamp ?? 0))
-        finalState.routePoints.push(endPoint);
-      const savedTrip = await this.tripService.finishTracking(finalState);
+      if(!finalState.isPaused) finalState.elapsedTime = this.elapsed(finalState, endedAt);
+      if(finalPosition) this.extend(finalState, this.toPoint(finalPosition));
+      const savedTrip = await this.tripService.finishTracking(finalState, endedAt);
       this.savedTrip = savedTrip;
 
       this.resetTrackingState();
       await this.clearSavedTrackingState();
+      this.forgetRecorded(finalState.tripId);
 
       if (this.config.enableDrivingDetection) {
         this.startDrivingDetection();
       }
 
       // Solo log al finalizar con resumen
-      console.log(`✅ Tracking finalizado: ${currentState.currentDistance.toFixed(2)} mi, ${currentState.routePoints.length} puntos`);
+      console.log(`✅ Tracking finalizado: ${finalState.currentDistance.toFixed(2)} mi, ${finalState.routePoints.length} puntos`);
 
       return this.savedTrip || null;
 
@@ -458,6 +448,7 @@ export class GpsTrackingService {
     this.stopTracking$.next();
     this.resetTrackingState();
     await this.clearSavedTrackingState();
+    this.forgetRecorded(state.tripId);
 
     if (this.config.enableDrivingDetection) {
       this.startDrivingDetection();
@@ -469,9 +460,8 @@ export class GpsTrackingService {
   // ===========================================
 
   /**
-   * Mantiene la pantalla encendida mientras hay un recorrido en curso. Android deja de entregar
-   * posiciones a la app cuando la pantalla se apaga o la app pasa a segundo plano; con la pantalla
-   * encendida el recorrido se registra completo. (No sustituye a un servicio en segundo plano.)
+   * En el navegador mantiene la pantalla encendida durante el recorrido: al apagarse dejan de llegar
+   * posiciones. En Android graba el servicio y no hace falta.
    */
   private wakeLock: { release(): Promise<void> } | null = null;
   private wakeLockWanted = false;
@@ -500,6 +490,10 @@ export class GpsTrackingService {
   }
 
   private async startPositionWatcher(): Promise<void> {
+    if (tripRecorder.available()) {
+      await tripRecorder.start(this.trackingStateSubject.value.tripId!, this.autoStopMinutes);
+      return;
+    }
     document.removeEventListener('visibilitychange', this.onVisible);
     document.addEventListener('visibilitychange', this.onVisible);
     void this.acquireWakeLock();
@@ -531,25 +525,15 @@ export class GpsTrackingService {
   private async stopPositionWatcher(): Promise<void> {
     document.removeEventListener('visibilitychange', this.onVisible);
     void this.releaseWakeLock();
+    if (tripRecorder.available()) await tripRecorder.stop();
     if (this.watchId) {
       await Geolocation.clearWatch({ id: this.watchId });
       this.watchId = null;
     }
   }
 
-  /**
-   * Procesa una actualización de posición
-   * Solo registra puntos cuando hay movimiento real (conduciendo)
-   * Limita los logs para evitar spam en la consola
-   */
-  private handlePositionUpdate(position: Position): void {
-    const currentState = this.trackingStateSubject.value;
-
-    if (!currentState.isTracking || currentState.isPaused) {
-      return;
-    }
-
-    const newPoint: GpsPoint = {
+  private toPoint(position: Position): GpsPoint {
+    return {
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,
       altitude: position.coords.altitude ?? undefined,
@@ -558,108 +542,121 @@ export class GpsTrackingService {
       heading: position.coords.heading ?? undefined,
       timestamp: position.timestamp
     };
+  }
 
-    // Verificar si la posición es significativamente diferente
-    const isSamePosition = this.isSamePosition(newPoint.latitude, newPoint.longitude);
+  /** Agrega el punto a la ruta de `state` si es un avance real. */
+  private extend(state: TrackingState, point: GpsPoint): boolean {
+    const last = state.routePoints[state.routePoints.length - 1];
+    if (!last || !extendsRoute(last, point)) return false;
+    state.routePoints.push(point);
+    if (!state.resumed) state.currentDistance += metersBetween(last, point) / METERS_PER_MILE;
+    state.resumed = false;
+    return true;
+  }
 
-    // Si la precisión es muy baja, ignorar silenciosamente
-    if (newPoint.accuracy && newPoint.accuracy > this.config.minimumAccuracy) {
-      this.ignoredPointsCount++;
-      return;
-    }
+  /** Posición recibida en el navegador: alarga la ruta o hace correr el auto-stop. */
+  private handlePositionUpdate(position: Position): void {
+    const currentState = this.trackingStateSubject.value;
+    if (!currentState.isTracking || currentState.isPaused) return;
 
-    const currentSpeedMph = (position.coords.speed || 0) * 2.237;
-    const lastPoint = currentState.routePoints[currentState.routePoints.length - 1];
-    const distanceFromLastFeet = this.calculateDistance(lastPoint, newPoint) * 5280;
+    const point = this.toPoint(position);
+    const state = { ...currentState, routePoints: [...currentState.routePoints] };
+    const advanced = this.extend(state, point);
+    if (!advanced && (point.accuracy ?? 0) > this.config.minimumAccuracy) return;
 
-    // Criterios más estrictos para considerar que está conduciendo
-    // Debe tener velocidad >= 5 MPH O haber movido >= 50 pies (15 metros)
-    const isDriving = currentSpeedMph >= 5 || distanceFromLastFeet > 50;
+    state.currentPosition = point;
+    state.currentSpeed = (point.speed ?? 0) * 2.237;
+    state.lastUpdate = Date.now();
+    this.trackingStateSubject.next(state);
+    if (advanced) void this.saveTrackingState();
 
-    // Movimiento mínimo: velocidad >= 2 MPH O movido >= 30 pies
-    const hasMinimalMovement = currentSpeedMph >= 2 || distanceFromLastFeet > 30;
-
-    if (isDriving) {
-      // Está conduciendo activamente
-      this.lastMovementTime = Date.now();
-      this.ignoredPointsCount = 0;
-
-      if (this.isTemporarilyStopped) {
-        this.logThrottled('🚗 Conducción detectada, reanudando tracking...');
-        this.isTemporarilyStopped = false;
-        this.stoppedSince = 0;
-        this.clearAutoStopTimeout();
-      }
-
-      // Solo registrar punto si se movió lo suficiente (distancia mínima)
-      if (distanceFromLastFeet >= this.config.minimumDistance * 3.281) {
-        const newDistance = currentState.currentDistance + this.calculateDistance(lastPoint, newPoint);
-
-        // Actualizar posición de log
-        this.lastLoggedPosition = { lat: newPoint.latitude, lng: newPoint.longitude };
-
-        this.trackingStateSubject.next({
-          ...currentState,
-          routePoints: [...currentState.routePoints, newPoint],
-          currentPosition: newPoint,
-          currentDistance: newDistance,
-          currentSpeed: currentSpeedMph,
-          lastUpdate: Date.now()
-        });
-
-        this.saveTrackingState();
-      } else {
-        // Solo actualizar velocidad y posición actual, sin agregar punto a la ruta
-        this.trackingStateSubject.next({
-          ...currentState,
-          currentPosition: newPoint,
-          currentSpeed: currentSpeedMph,
-          lastUpdate: Date.now()
-        });
-      }
-    } else if (hasMinimalMovement) {
-      // Movimiento leve (posible tráfico lento, estacionando, etc.)
-      this.lastMovementTime = Date.now();
-
-      // Solo actualizar velocidad, no agregar puntos
-      this.trackingStateSubject.next({
-        ...currentState,
-        currentPosition: newPoint,
-        currentSpeed: currentSpeedMph,
-        lastUpdate: Date.now()
-      });
-    } else {
-      // Detenido o en el mismo lugar
-      if (!this.isTemporarilyStopped) {
-        this.isTemporarilyStopped = true;
-        this.stoppedSince = Date.now();
-        this.logThrottled('⏸️ Vehículo detenido, auto-stop en ' + this.autoStopMinutes + ' min');
-        this.scheduleAutoStop();
-      }
-
-      // Solo actualizar estado si es necesario (evitar actualizaciones innecesarias)
-      if (currentState.currentSpeed !== 0) {
-        this.trackingStateSubject.next({
-          ...currentState,
-          currentSpeed: 0,
-          lastUpdate: Date.now()
-        });
-      }
+    if (advanced || state.currentSpeed >= 2) {
+      this.isTemporarilyStopped = false;
+      this.clearAutoStopTimeout();
+    } else if (!this.isTemporarilyStopped) {
+      this.isTemporarilyStopped = true;
+      this.scheduleAutoStop();
     }
   }
 
-  /**
-   * Verifica si la posición es la misma que la última registrada
-   */
-  private isSamePosition(lat: number, lng: number): boolean {
-    if (!this.lastLoggedPosition) {
-      return false;
+  /** El aviso "Recorrido en curso" necesita este permiso; sin él se graba igual. */
+  private async askForNotifications(): Promise<void> {
+    if (!tripRecorder.available()) return;
+    try {
+      if ((await LocalNotifications.checkPermissions()).display === 'prompt') await LocalNotifications.requestPermissions();
+    } catch {
+      /* el viaje no depende del aviso */
     }
+  }
 
-    const latDiff = Math.abs(lat - this.lastLoggedPosition.lat);
-    const lngDiff = Math.abs(lng - this.lastLoggedPosition.lng);
+  // ===========================================
+  // SERVICIO DE ANDROID
+  // ===========================================
 
-    return latDiff < this.POSITION_CHANGE_THRESHOLD && lngDiff < this.POSITION_CHANGE_THRESHOLD;
+  /** Recoge en orden lo que grabó el servicio y cierra el viaje si terminó solo. */
+  private collectRecorded(): Promise<void> {
+    if (!tripRecorder.available()) return Promise.resolve();
+    this.draining = this.draining.then(async () => {
+      const endedAt = await this.ngZone.run(() => this.applyRecorded());
+      if (endedAt) await this.stopTracking(true, endedAt);
+    }).catch((error) => console.error('Error recogiendo el recorrido grabado:', error));
+    return this.draining;
+  }
+
+  dismissInterruption(): void {
+    this.interruptedSubject.next(false);
+  }
+
+  /** Devuelve la hora en que el viaje terminó solo, o 0. */
+  private async applyRecorded(): Promise<number> {
+    const { tripId, isTracking, isPaused, recorderCursor } = this.trackingStateSubject.value;
+    if (!tripId || !isTracking || isPaused) return 0;
+    // Primero el estado: si acaba de terminar, sus últimas posiciones ya están grabadas
+    const status = await tripRecorder.status();
+    const fixes = await tripRecorder.fixes(tripId, recorderCursor ?? 0);
+    const current = this.trackingStateSubject.value;
+    if (current.tripId !== tripId || current.isPaused) return 0;
+    const latest = fixes[fixes.length - 1];
+    if (latest) {
+      const state = { ...current, routePoints: [...current.routePoints] };
+      for (const { id: _, ...point } of fixes) this.extend(state, point);
+      const { id, ...position } = latest;
+      state.recorderCursor = id;
+      state.currentPosition = position;
+      state.currentSpeed = (position.speed ?? 0) * 2.237;
+      state.lastUpdate = Date.now();
+      this.trackingStateSubject.next(state);
+    }
+    return status.viaje === tripId ? status.termino : 0;
+  }
+
+  /** El viaje ya está en la cola: sus posiciones sobran en la base del servicio. */
+  private forgetRecorded(tripId: string | undefined): void {
+    if (tripId && tripRecorder.available()) tripRecorder.clear(tripId).catch(() => undefined);
+  }
+
+  /**
+   * Viaje que seguía abierto al cerrarse la app. Si el servicio lo siguió grabando, continúa; si terminó solo,
+   * se cierra a esa hora; si Android lo interrumpió, queda en pausa desde la última posición.
+   */
+  private async restoreRecorded(saved: TrackingState): Promise<boolean> {
+    const status = await tripRecorder.status();
+    if (status.viaje !== saved.tripId) return false;
+    this.trackingStateSubject.next(saved);
+    await this.collectRecorded();
+    if (status.termino) return true;
+    if (status.activo) {
+      this.startTimer();
+      this.startApiSync();
+      return true;
+    }
+    const state = this.trackingStateSubject.value;
+    const at = state.currentPosition?.timestamp ?? Date.now();
+    await this.sync.record(structuredClone(state), 'pause', at);
+    this.trackingStateSubject.next({ ...state, isPaused: true, elapsedTime: this.elapsed(state, at) });
+    await this.saveTrackingState();
+    this.interruptedSubject.next(true);
+    return true;
   }
 
   /**
@@ -732,10 +729,16 @@ export class GpsTrackingService {
       if (currentState.isTracking && !currentState.isPaused) {
         this.trackingStateSubject.next({
           ...currentState,
-          elapsedTime: currentState.elapsedTime + 1
+          elapsedTime: this.elapsed(currentState)
         });
       }
     });
+  }
+
+  /** Segundos activos hasta `at`; sigue exacto aunque la pantalla web haya estado dormida. */
+  private elapsed(state: TrackingState, at = Date.now()): number {
+    if (!state.activeSince) return state.elapsedTime;
+    return (state.elapsedBefore ?? 0) + Math.max(0, Math.floor((at - state.activeSince) / 1000));
   }
 
   private stopTimer(): void {
@@ -756,6 +759,7 @@ export class GpsTrackingService {
     ).subscribe(() => {
       const currentState = this.trackingStateSubject.value;
       if (currentState.isTracking && !currentState.isPaused && currentState.routePoints.length > 0) {
+        void this.saveTrackingState();
         this.trackingApiService.sendTripPayload(currentState).subscribe({
           error: (err) => console.error('Error en sync periódico con API:', err)
         });
@@ -774,6 +778,14 @@ export class GpsTrackingService {
   // UTILIDADES
   // ===========================================
 
+  /** La primera posición ancla las millas: si llega muy imprecisa se pide otra. */
+  private async getStartPosition(): Promise<Position | null> {
+    const first = await this.getCurrentPosition();
+    if (!first || first.coords.accuracy <= this.config.minimumAccuracy) return first;
+    const second = await this.getCurrentPosition();
+    return second && second.coords.accuracy < first.coords.accuracy ? second : first;
+  }
+
   async getCurrentPosition(): Promise<Position | null> {
     try {
       const position = await Geolocation.getCurrentPosition({
@@ -785,27 +797,6 @@ export class GpsTrackingService {
       console.error('❌ Error obteniendo posición:', error);
       return null;
     }
-  }
-
-  calculateDistance(point1: GpsPoint, point2: GpsPoint): number {
-    const R = 3959;
-
-    const dLat = this.toRad(point2.latitude - point1.latitude);
-    const dLon = this.toRad(point2.longitude - point1.longitude);
-
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(this.toRad(point1.latitude)) *
-      Math.cos(this.toRad(point2.latitude)) *
-      Math.sin(dLon / 2) * Math.sin(dLon / 2);
-
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-    return R * c;
-  }
-
-  private toRad(degrees: number): number {
-    return degrees * (Math.PI / 180);
   }
 
   private milesToKm(miles: number): number {
@@ -906,7 +897,14 @@ export class GpsTrackingService {
           console.log('🔄 Restaurando tracking en progreso...');
 
           if(this.sync.scope()!==scope) return;
-          if(!savedState.isPaused) await this.sync.record(savedState,'pause');
+          if(!savedState.isPaused && tripRecorder.available() && await this.restoreRecorded(savedState)) return;
+          if(this.sync.scope()!==scope) return;
+          if(!savedState.isPaused) {
+            // El tiempo con la app cerrada no cuenta: la pausa es a la última hora conocida
+            const at = savedState.lastUpdate ?? Date.now();
+            await this.sync.record(savedState, 'pause', at);
+            savedState.elapsedTime = this.elapsed(savedState, at);
+          }
           if(this.sync.scope()!==scope) return;
           savedState.isPaused = true;
           this.trackingStateSubject.next(savedState);
@@ -924,10 +922,11 @@ export class GpsTrackingService {
   }
 
   async suspendForLogout(): Promise<void> {
+    await this.collectRecorded();
     const state=this.trackingStateSubject.value;
     if(state.isTracking && !state.isPaused) await this.sync.record(structuredClone(state),'pause');
     if(state.isTracking) {
-      this.trackingStateSubject.next({...state,isPaused:true});
+      this.trackingStateSubject.next({...state,isPaused:true,elapsedTime:state.isPaused?state.elapsedTime:this.elapsed(state)});
       await this.saveTrackingState();
     }
     await this.stopPositionWatcher();
@@ -945,7 +944,6 @@ export class GpsTrackingService {
       currentSpeed: 0
     });
     this.isTemporarilyStopped = false;
-    this.stoppedSince = 0;
   }
 
   // ===========================================
@@ -958,13 +956,6 @@ export class GpsTrackingService {
 
   isTrackingActive(): boolean {
     return this.trackingStateSubject.value.isTracking;
-  }
-
-  getStoppedTime(): number {
-    if (!this.isTemporarilyStopped || this.stoppedSince === 0) {
-      return 0;
-    }
-    return Math.floor((Date.now() - this.stoppedSince) / 1000);
   }
 
   isVehicleStopped(): boolean {

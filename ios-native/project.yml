@@ -57,7 +57,7 @@ targets:
         UIBackgroundModes:
           - location
           - audio
-          # CallKit lo exige para registrar la llamada en curso (`LlamadaDelSistema`)
+          # Push de llamadas y CallKit (`TimbreLlamadas`, `LlamadaDelSistema`)
           - voip
         NSFaceIDUsageDescription: TaxOffix usa Face ID para que entres a tu cuenta sin escribir la contraseña.
         NSLocationWhenInUseUsageDescription: TaxOffix usa tu ubicación para medir las millas de cada recorrido y calcular tu deducción de millaje.
@@ -73,6 +73,11 @@ targets:
         # Permite hablar con el gateway local (http://localhost) mientras se desarrolla; producción va por https
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+    # Push de llamadas (`TimbreLlamadas`). Xcode lo cambia a production al subir a TestFlight o App Store
+    entitlements:
+      path: TaxoffixMileage/TaxoffixMileage.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.taxoffix.mileage

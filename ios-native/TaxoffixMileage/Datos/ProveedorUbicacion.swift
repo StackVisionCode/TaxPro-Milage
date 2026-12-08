@@ -120,6 +120,54 @@ extension PuntoGPS {
     }
 }
 
+/// Qué posiciones forman la ruta y dónde faltó la señal. Mismas reglas que `trip-route.ts`.
+enum RutaViaje {
+    /// Salto entre dos puntos que ya no se puede dar por camino recorrido; el mismo valor usan servidor y CRM.
+    static let metrosHueco: Double = 250
+
+    struct Tramo {
+        var hueco: Bool
+        var puntos: [PuntoGPS]
+    }
+
+    /// Deja fuera el ruido de un vehículo parado, los saltos imposibles y las posiciones imprecisas; tras 30 s
+    /// sin puntos acepta hasta 100 m de precisión si el avance supera ese margen.
+    static func esAvance(desde ultimo: PuntoGPS, hasta punto: PuntoGPS) -> Bool {
+        let ms = punto.timestamp - ultimo.timestamp
+        guard ms > 0 else { return false }
+        let metros = Distancias.metros(ultimo, punto)
+        // Más de 200 mph es un error del GPS
+        guard metros >= Entorno.GPS.distanciaMinima, metros / (ms / 1000) <= 90 else { return false }
+        let precision = punto.accuracy ?? 0
+        if precision > Entorno.GPS.precisionMinima { return precision <= 100 && ms >= 30_000 && metros > precision }
+        return (punto.speed ?? 0) >= 2.2 || metros > max(15, precision)
+    }
+
+    static func tramos(_ ruta: [PuntoGPS]) -> [Tramo] {
+        var tramos: [Tramo] = []
+        var actual = Array(ruta.prefix(1))
+        for (anterior, punto) in zip(ruta, ruta.dropFirst()) {
+            if Distancias.metros(anterior, punto) <= metrosHueco {
+                actual.append(punto)
+                continue
+            }
+            if actual.count > 1 { tramos.append(Tramo(hueco: false, puntos: actual)) }
+            tramos.append(Tramo(hueco: true, puntos: [anterior, punto]))
+            actual = [punto]
+        }
+        if actual.count > 1 { tramos.append(Tramo(hueco: false, puntos: actual)) }
+        return tramos
+    }
+
+    /// Más del 10 % de la distancia son saltos sin señal.
+    static func incompleta(_ ruta: [PuntoGPS]) -> Bool {
+        let saltos = zip(ruta, ruta.dropFirst()).map { Distancias.metros($0.0, $0.1) }
+        let total = saltos.reduce(0, +)
+        let huecos = saltos.filter { $0 > metrosHueco }.reduce(0, +)
+        return huecos > total * 0.1
+    }
+}
+
 /// Distancias sobre la esfera, con los mismos radios que la app híbrida.
 enum Distancias {
     static let mphPorMetroSegundo = 2.237

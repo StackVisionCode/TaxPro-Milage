@@ -58,6 +58,15 @@ final class SesionCliente {
         avisar()
     }
 
+    /// Un push de llamada pudo arrancar la app con el iPhone recién reiniciado, cuando el llavero aún no se podía leer.
+    func releerSiFalta() {
+        guard tokenAcceso == nil, let acceso = secretos.leer(Self.cuentaAcceso) else { return }
+        tokenRenovacion = secretos.leer(Self.cuentaRenovacion)
+        vence = secretos.leer(Self.cuentaVence)
+        tokenAcceso = acceso
+        avisar()
+    }
+
     func borrar() {
         secretos.guardar(nil, cuenta: Self.cuentaVence)
         vence = nil

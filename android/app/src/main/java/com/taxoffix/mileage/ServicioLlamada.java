@@ -32,6 +32,9 @@ public class ServicioLlamada extends Service {
     /** Tope de seguridad: ninguna llamada debe dejar el procesador despierto más que esto. */
     private static final long TOPE_MS = 4 * 60 * 60 * 1000L;
 
+    /** Hay una llamada o reunión en curso: otra entrante no debe sonar encima. */
+    static volatile boolean activo;
+
     private PowerManager.WakeLock despierto;
     private long inicio;
 
@@ -62,6 +65,7 @@ public class ServicioLlamada extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        activo = true;
         if (despierto == null) {
             despierto = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "taxoffix:llamada");
             despierto.acquire(TOPE_MS);
@@ -107,6 +111,7 @@ public class ServicioLlamada extends Service {
 
     @Override
     public void onDestroy() {
+        activo = false;
         if (despierto != null && despierto.isHeld()) despierto.release();
         despierto = null;
         super.onDestroy();

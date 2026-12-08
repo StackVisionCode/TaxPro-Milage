@@ -1,10 +1,13 @@
 import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MobileTripSyncService } from '../../services/mobile-trip-sync.service';
 import { ApplicationAccessStore, mobileAccessRejection, captureBlockedMessage } from '../../services/application-access';
 import { AppAccessBannerComponent } from '../../components/app-access-banner/app-access-banner.component';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { TripService } from '../../services/trip.service';
+import { tripRecorder } from '../../services/trip-recorder';
+import { liveDeductionText } from '../../services/trip-deduction';
 /**
  * ============================================================
  * TRACKING PAGE - Página Principal de Seguimiento GPS
@@ -85,6 +88,8 @@ import { GpsTrackingService } from '../../services/gps-tracking.service';
 import { TrackingState, TripPurpose, GpsPoint } from '../../models/interfaces';
 import { environment } from '../../../environments/environment';
 import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
+
+const LOCATION_NOTICE_KEY = 'location_notice_accepted';
 
 @Component({
   selector: 'app-tracking',
@@ -169,8 +174,9 @@ export class TrackingPage implements OnInit, OnDestroy {
   private applicationAccess = inject(ApplicationAccessStore);
   readonly pendingSync=toSignal(this.syncQueue.pendingCount$, {initialValue:0});
   readonly syncError=toSignal(this.syncQueue.error$, {initialValue:null});
-  private officeRate: number|null = null;
-  private officeCurrency: string|null = null;
+  private interruptionSubscription: Subscription | null = null;
+  private irsRate: number|null = null;
+  private irsRateTripId: string|undefined;
   async ngOnInit() {
     console.log('🗺️ TrackingPage: Inicializando...');
 
@@ -179,12 +185,17 @@ export class TrackingPage implements OnInit, OnDestroy {
       this.gpsTrackingService.trackingState$.subscribe((state) => {
         console.log('📍 Estado de tracking actualizado:', state);
         this.trackingState.set(state);
+        this.loadRateOfRestoredTrip(state);
 
         // Actualizar el mapa con la nueva posición
         if (state.routePoints.length > 0) {
           this.updateMapWithRoute(state.routePoints);
         }
       });
+
+    this.interruptionSubscription = this.gpsTrackingService.interrupted$.subscribe((interrupted) => {
+      if (interrupted) void this.explainInterruption();
+    });
 
     // Suscribirse a la detección de conducción
     this.drivingDetectionSubscription =
@@ -211,6 +222,7 @@ export class TrackingPage implements OnInit, OnDestroy {
     if (this.drivingDetectionSubscription) {
       this.drivingDetectionSubscription.unsubscribe();
     }
+    this.interruptionSubscription?.unsubscribe();
     this.map?.remove();
     this.map = null;
   }
@@ -576,11 +588,12 @@ export class TrackingPage implements OnInit, OnDestroy {
       return;
     }
 
+    if (!(await this.acceptLocationNotice())) return;
+
     this.isStartingTracking.set(true);
 
     try {
-      const rate=await firstValueFrom(this.tripsApi.getMileageConfiguration(purpose));
-      this.officeRate=rate.mileageRate;this.officeCurrency=rate.currency;
+      this.irsRate = await this.rateToStart(purpose);
       await this.gpsTrackingService.startTracking(purpose);
       this.showNotification('¡Tracking iniciado! Buen viaje 🚗', 'success');
 
@@ -738,8 +751,66 @@ export class TrackingPage implements OnInit, OnDestroy {
   }
 
   calculateDeduction(miles: number): string {
-    if(this.officeRate==null) return 'Sin tarifa configurada';
-    return `${(miles*this.officeRate).toFixed(2)} ${this.officeCurrency ?? ''}`;
+    return liveDeductionText(this.trackingState()?.purpose, miles, this.irsRate);
+  }
+
+  /** Google Play exige explicar el uso de la ubicación en segundo plano antes de pedir el permiso. */
+  private async acceptLocationNotice(): Promise<boolean> {
+    if (!tripRecorder.available() || (await Preferences.get({ key: LOCATION_NOTICE_KEY })).value) return true;
+    const alert = await this.alertController.create({
+      header: 'Tu ubicación durante el recorrido',
+      message:
+        'TaxOffix registra tu ubicación para calcular las millas de cada recorrido, incluso con la app cerrada o sin usar. Empieza cuando inicias un recorrido y termina cuando lo finalizas.',
+      cssClass: 'taxpro-alert',
+      buttons: [
+        { text: 'Ahora no', role: 'cancel' },
+        { text: 'Continuar', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    if ((await alert.onDidDismiss()).role !== 'confirm') return false;
+    await Preferences.set({ key: LOCATION_NOTICE_KEY, value: '1' });
+    return true;
+  }
+
+  /** Algunos teléfonos cierran la app para ahorrar batería aunque esté grabando. */
+  private async explainInterruption(): Promise<void> {
+    this.gpsTrackingService.dismissInterruption();
+    const alert = await this.alertController.create({
+      header: 'Se interrumpió tu recorrido',
+      message:
+        'Tu teléfono cerró TaxOffix mientras registraba. El recorrido quedó en pausa con lo grabado. Para evitarlo, quita a TaxOffix del ahorro de batería.',
+      cssClass: 'taxpro-alert',
+      buttons: [
+        { text: 'Entendido', role: 'cancel' },
+        { text: 'Abrir ajustes', handler: () => void tripRecorder.openBatterySettings().catch(() => undefined) },
+      ],
+    });
+    await alert.present();
+  }
+
+  /** Sin señal el viaje arranca igual; solo lo frena un rechazo de acceso del servidor. */
+  private async rateToStart(purpose: TripPurpose): Promise<number | null> {
+    try {
+      const request = this.tripsApi.getMileageConfiguration(purpose).pipe(timeout(3000));
+      return (await firstValueFrom(request)).mileageRate;
+    } catch (error) {
+      if (mobileAccessRejection(error)) throw error;
+      return null;
+    }
+  }
+
+  /** Un viaje restaurado, o iniciado sin señal, pide su tasa una vez sin bloquear la pantalla. */
+  private loadRateOfRestoredTrip(state: TrackingState): void {
+    if (!state.isTracking || !state.purpose || this.irsRate != null) return;
+    if (this.isStartingTracking() || this.irsRateTripId === state.tripId) return;
+    this.irsRateTripId = state.tripId;
+    this.tripsApi.getMileageConfiguration(state.purpose).subscribe({
+      next: (rate) => {
+        if (this.trackingState()?.tripId === state.tripId) this.irsRate = rate.mileageRate;
+      },
+      error: () => undefined,
+    });
   }
 
   getStatusColor(): string {

@@ -4,6 +4,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -13,6 +14,8 @@ import { CommunicationRealtimeService } from './communication-realtime.service';
 import { AppNotice, ChatMessage, IncomingCall, accountKey } from './communication.model';
 import { campaignPushRoute } from './campaign-push-route';
 import { pushRequestPath } from './notification-catalog';
+import { showsLocalNotice } from './local-notice';
+import { incomingRing } from './incoming-ring';
 
 @Injectable({ providedIn: 'root' })
 export class MobilePushService {
@@ -22,6 +25,8 @@ export class MobilePushService {
   private realtime = inject(CommunicationRealtimeService);
   private router = inject(Router);
   readonly statusText = signal('Recibe un aviso cuando tu oficina te escriba o te llame.');
+  /** Android 14 o más sin permiso para mostrar la llamada sobre el bloqueo. */
+  readonly callScreenBlocked = signal(false);
   private generation = 0;
   private localBound = false;
   private registration: { id: string; scope: string } | null = null;
@@ -35,20 +40,29 @@ export class MobilePushService {
         this.owner = scope;
         this.registration = null;
         ++this.generation;
+        const claims = this.tokens.decodeToken();
+        incomingRing.account(scope ? claims?.tenant_id : undefined, scope ? claims?.sub : undefined);
         // Con sesión, los avisos se activan solos (permiso + canal); antes había que tocar un botón en Chat
         if (scope) void this.enable().catch(() => undefined);
       }
     });
     this.realtime
       .on<IncomingCall>('call.incoming')
-      .subscribe(
-        (c) =>
-          void this.local(
-            'Llamada entrante',
-            c.kind === 'Video' ? 'Videollamada de tu oficina' : 'Llamada de tu oficina',
-            { section: 'calls', callId: c.callId }
-          )
-      );
+      .subscribe((c) => {
+        // El timbre nativo ya avisa; en plena llamada no suena y la segunda sale como aviso normal
+        if (incomingRing.available() && this.calls.session()?.id === c.callId) return;
+        void this.local(
+          'Llamada entrante',
+          c.kind === 'Video' ? 'Videollamada de tu oficina' : 'Llamada de tu oficina',
+          { section: 'calls', callId: c.callId }
+        );
+      });
+    if (incomingRing.available()) {
+      void this.checkCallScreen();
+      void App.addListener('appStateChange', (s) => {
+        if (s.isActive) void this.checkCallScreen();
+      });
+    }
     this.realtime.on<ChatMessage>('chat.message.new').subscribe((m) => {
       if (m.senderId !== this.tokens.decodeToken()?.sub)
         void this.local('Nuevo mensaje', 'Tienes un mensaje de tu oficina.', {
@@ -69,6 +83,12 @@ export class MobilePushService {
             formRequestId: n.resourceContext?.['formRequestId'] ?? '',
           })
       );
+  }
+  private async checkCallScreen() {
+    this.callScreenBlocked.set(!(await incomingRing.fullScreenAllowed()));
+  }
+  allowCallScreen() {
+    return incomingRing.openFullScreenSettings();
   }
   async enable() {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
@@ -129,6 +149,7 @@ export class MobilePushService {
           platform: 'Fcm',
           token: token.value,
           deviceId: this.deviceId(),
+          ringsCalls: incomingRing.available(),
         })
       )
         .then((r) => {
@@ -171,6 +192,8 @@ export class MobilePushService {
   }
   private async local(title: string, body: string, data: Record<string, string>) {
     if (!Capacitor.isNativePlatform()) return;
+    const registered = !!this.registration && this.registration.scope === this.owner;
+    if (!showsLocalNotice(data['section'], document.hidden, registered)) return;
     const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== 'granted') return;
     await LocalNotifications.schedule({

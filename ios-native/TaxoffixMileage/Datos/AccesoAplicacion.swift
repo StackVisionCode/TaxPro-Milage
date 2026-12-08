@@ -123,7 +123,7 @@ extension ErrorAPI {
 
     var ofrecePortal: Bool { parametros["alternativeApplication"] == "client_portal" }
     /// Sin respuesta o servidor caído: al renovar, la sesión sigue siendo válida.
-    var transitorio: Bool { estado == 0 || estado == 408 || estado >= 500 }
+    var transitorio: Bool { estado == 0 || estado == 408 || estado == 429 || estado >= 500 }
 }
 
 extension OficinaCliente {

@@ -143,10 +143,13 @@
             </div>
 
             <div class="v2-stat mint">
-                <span class="v2-stat__label">Deducción</span>
-                <span class="v2-stat__value" [class.is-text]="totalDeduction() == null">{{ totalDeduction() == null ? 'Sin tarifa' : ('$' + totalDeduction()?.toFixed(2)) }}</span>
+                <span class="v2-stat__label">Deducción estimada</span>
+                <span class="v2-stat__value">{{ formatUsd(totalDeduction().amount) }}</span>
             </div>
         </div>
+        @if (totalDeduction().withoutAmount; as count) {
+        <p class="hist-note">El total no incluye {{ count }} {{ count === 1 ? 'viaje que aún no tiene' : 'viajes que aún no tienen' }} cálculo.</p>
+        }
 
         <!-- ============================================================
              LISTA DE VIAJES
@@ -193,7 +196,7 @@
 
                         <div class="v2-row__right">
                             <span class="v2-row__value">{{ trip.distanceMiles.toFixed(2) }} mi</span>
-                            <span class="v2-row__note" [class.muted]="trip.estimatedAmount == null">{{ calculateTripDeduction(trip) }}</span>
+                            <span class="v2-row__note" [class.muted]="deductionAmount(trip) == null">{{ deductionText(trip) }}</span>
                         </div>
                     </div>
                 </ion-item>

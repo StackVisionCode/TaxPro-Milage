@@ -28,6 +28,8 @@ struct ViajeMovil: Codable, Equatable {
     var createdAt: Date? = nil
     var updatedAt: Date? = nil
     var replayed: Bool? = nil
+    var deduction: DeduccionViaje? = nil
+    var routeIncomplete: Bool? = nil
 }
 
 extension ViajeMovil {
@@ -57,6 +59,8 @@ extension ViajeMovil {
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         replayed = try c.decodeIfPresent(Bool.self, forKey: .replayed)
+        deduction = try c.decodeIfPresent(DeduccionViaje.self, forKey: .deduction)
+        routeIncomplete = try c.decodeIfPresent(Bool.self, forKey: .routeIncomplete)
     }
 }
 
@@ -95,7 +99,7 @@ struct PaginaPuntos: Decodable {
     var hasMore: Bool
 }
 
-/// Tarifa de millaje vigente para un propósito (`MileageConfiguration`). Sin tarifa: `mileageRate` nil.
+/// Tasa del IRS vigente para un propósito (`MileageConfiguration`). Sin tasa: `mileageRate` nil.
 struct ConfiguracionMillaje: Codable, Equatable {
     var date: String? = nil
     var purpose: PropositoViaje? = nil
@@ -128,5 +132,7 @@ struct EstadisticasMovil: Decodable, Equatable {
     var milesByPurpose: [MillasPorProposito]?
     var estimatedAmounts: [ImporteEstimado]?
     var tripsWithoutRate: Int?
+    var deductionThisMonth: Double?
+    var deductionThisYear: Double?
     var timeZone: String?
 }

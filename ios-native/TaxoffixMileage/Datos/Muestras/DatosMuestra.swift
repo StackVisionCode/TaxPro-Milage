@@ -108,7 +108,8 @@ enum DatosMuestra {
         let duracion = viajes.reduce(0) { $0 + $1.durationSeconds }
         return EstadisticasUsuario(
             totalTrips: viajes.count, totalMiles: total, totalKilometers: total * Distancias.kmPorMilla, totalDurationSeconds: duracion,
-            totalDeductionAmount: importe, estimatedAmounts: [ImporteEstimado(currency: "USD", amount: importe)], tripsWithoutRate: 0,
+            totalDeductionAmount: importe, deductionThisMonth: Deducciones.total(mes).importe,
+            deductionThisYear: Deducciones.total(anio).importe, estimatedAmounts: [ImporteEstimado(currency: "USD", amount: importe)], tripsWithoutRate: 0,
             tripsThisWeek: semana.count, milesThisWeek: millas(semana), tripsThisMonth: mes.count, milesThisMonth: millas(mes),
             tripsThisYear: anio.count, milesThisYear: millas(anio),
             averageTripMiles: viajes.isEmpty ? 0 : total / Double(viajes.count),

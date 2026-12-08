@@ -9,6 +9,8 @@ struct TaxoffixMileageApp: App {
         _estadoApp = State(initialValue: estadoApp)
         // Antes de que termine el lanzamiento: así el toque sobre un aviso que abre la app en frío llega al delegado
         estadoApp.dependencias.avisos.instalar(estadoApp: estadoApp)
+        // Una llamada puede ser lo que abrió la app
+        estadoApp.dependencias.timbre?.instalar()
     }
 
     var body: some Scene {

@@ -71,13 +71,11 @@ import {
   Trip,
   DailyMileage,
   TripProfileData,
-  IIRSConfiguration,
   TrackingState,
 } from '../../models/interfaces';
 import { ICustomerProfile } from '../../models/customer-login.interface';
 import { CustomerTokenService } from '../../services/customer-token.service';
 import { TrackingApiService } from '../../services/tracking-api.service';
-import { Preferences } from '@capacitor/preferences';
 import { AvatarService } from '../../services/avatar.service';
 import { CommunicationApiService } from '../../communication/communication-api.service';
 import { MobileSessionService } from '../../communication/mobile-session.service';
@@ -145,7 +143,6 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   private subscriptions: Subscription[] = [];
   private chart: Chart | null = null;
-  monthlyDeduction: number | null = null;
   user: ICustomerProfile | null = null;
   statistics: UserStatistics | null = null;
   recentTrips: Trip[] = [];
@@ -213,26 +210,10 @@ export class DashboardPage implements OnInit, OnDestroy {
 
     const data = { customerId, companyId };
 
-    this.loadIRSConfiguration(data);
     this.setupSubscriptions();
     this.loadUserProfile();
     this.loadData();
     this.loadPortal();
-  }
-
-  private loadIRSConfiguration(payload: TripProfileData) {
-    this.tripService.getIRSConfiguration(payload).subscribe({
-      next: (response: IIRSConfiguration) => {
-        Preferences.set({
-          key: 'irsConfiguration',
-          value: JSON.stringify(response),
-        });
-        console.log('IRS Configuration:', response);
-      },
-      error: (error) => {
-        console.error('Error al obtener la configuración IRS:', error);
-      },
-    });
   }
 
   /**
@@ -347,7 +328,6 @@ export class DashboardPage implements OnInit, OnDestroy {
 
       // Obtener recorridos recientes del cache (ya poblado)
       this.recentTrips = this.tripService.getRecentTrips();
-      this.monthlyDeduction = await this.getMonthlyDeduction();
 
       // Actualizar gráfico si existe
       if (this.chart) {
@@ -768,15 +748,11 @@ export class DashboardPage implements OnInit, OnDestroy {
     return 'Buenas noches';
   }
 
-  async ionViewWillEnter() {
+  ionViewWillEnter() {
     // Al volver a la pestaña se refrescan las cifras del portal y el estimado del mes
     void this.portal.refresh();
     if (!this.office()) void this.loadOffice();
-    this.monthlyDeduction = await this.getMonthlyDeduction();
-  }
-
-  async getMonthlyDeduction(): Promise<number|null> {
-    try { return await this.tripService.monthlyEstimate(); } catch { return null; }
+    this.tripService.refreshStatistics();
   }
 
   formatDate(dateStr: string): string {

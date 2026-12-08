@@ -15,9 +15,8 @@ export const environment = {
   // Gateway local de TaxVision. Ionic sirve el frontend en http://localhost:8100.
   //apiUrl: 'http://localhost:5047',
   apiUrl: 'https://api.taxoffix.io',
-  // Pasa a true cuando exista android/app/google-services.json (Firebase). Con true y sin ese archivo,
-  // registrar el push cierra la app porque Firebase no está inicializado.
-  communication: { androidPushConfigured: false },
+  // Necesita android/app/google-services.json; sin ese archivo la app de Android no compila.
+  communication: { androidPushConfigured: true },
   endpoints: {
     login: '/auth/mobile/login',
     logout: '/auth/logout',
@@ -108,8 +107,6 @@ export const environment = {
     name: 'TaxOffix',
     version: '1.0.0',
     currency: 'USD',
-    // TARIFA ACTUALIZADA: $0.70 por milla
-    mileageRate: 0.7,
     distanceUnit: 'miles',
   },
 

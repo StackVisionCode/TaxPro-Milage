@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Recorridos, estadísticas y tarifa. Equivale a `trip.service.ts`.
+/// Recorridos, estadísticas y tasa del IRS. Equivale a `trip.service.ts`.
 /// Las pantallas leen `viajes`, `estadisticas`, `cargando`, `operacionesPendientes` y `errorSincronizacion` (observables).
 @MainActor
 protocol ServicioViajes: AnyObject, Observable {
@@ -25,13 +25,11 @@ protocol ServicioViajes: AnyObject, Observable {
     /// Cambia el propósito y/o las notas de un recorrido ya confirmado.
     func actualizarViaje(id: String, proposito: PropositoViaje?, notas: String?) async throws -> Viaje
     func eliminarViaje(id: String) async throws
-    /// Tarifa de la oficina para un propósito. Sin tarifa configurada, `mileageRate` es nil.
+    /// Tasa del IRS para un propósito. Sin tasa publicada, `mileageRate` es nil.
     func configuracionMillaje(proposito: PropositoViaje) async throws -> ConfiguracionMillaje
     @discardableResult func cargarEstadisticas() async throws -> EstadisticasUsuario
     /// Millas por día de los últimos 7 días (gráfico del panel).
     func millajeUltimosSieteDias() async throws -> [MillajeDiario]
-    /// Deducción estimada del mes en curso; nil si algún recorrido no tiene importe o no está en USD.
-    func estimadoDelMes() async throws -> Double?
     /// Fuerza el envío de lo pendiente.
     func sincronizarPendientes() async throws
     /// CSV con lo pendiente de una cuenta (nil = la activa); nil si no hay nada. No borra nada.
@@ -45,13 +43,6 @@ extension ServicioViajes {
         try await cargarViajes(FiltrosViaje(startDate: desde, endDate: hasta))
     }
     func configuracionMillaje() async throws -> ConfiguracionMillaje { try await configuracionMillaje(proposito: .negocios) }
-    /// La tarifa con la forma antigua (`getIRSConfiguration`).
-    func configuracionIRS() async throws -> ConfiguracionIRS {
-        let c = try await configuracionMillaje()
-        return ConfiguracionIRS(id: c.rateId ?? "", companyId: "", customerId: nil, taxUserId: "", name: "Tarifa de la oficina",
-                                currency: c.currency, mileageRate: c.mileageRate, distanceUnit: c.distanceUnit ?? Entorno.App.unidadDistancia,
-                                isActive: c.isConfigured ?? false, isAll: true)
-    }
     /// Las estadísticas ya cargadas o, si no hay, las pide.
     func estadisticasGuardadas() async throws -> EstadisticasUsuario {
         if let estadisticas { return estadisticas }
@@ -59,31 +50,93 @@ extension ServicioViajes {
     }
 }
 
-/// Cálculo de importes. Los importes de historial, detalle y panel vienen del servidor: no se multiplica
-/// por una tarifa fija. Sin tarifa o con monedas distintas no hay estimación (nil).
+/// Suma de deducciones y recorridos deducibles que aún no tienen importe.
+struct TotalDeduccion: Equatable {
+    var importe = 0.0
+    var sinCalculo = 0
+}
+
+/// Deducción estimada con la tasa del IRS. El importe lo calcula el servidor. Equivale a `trip-deduction.ts`.
 enum Deducciones {
-    /// Suma de importes de los recorridos completados; nil si alguno no tiene importe o no está en la moneda de la app.
-    static func total(_ viajes: [Viaje]) -> Double? {
-        let completados = viajes.filter { $0.status == .completado }
-        if completados.contains(where: { $0.estimatedAmount == nil || $0.currency != Entorno.App.moneda }) { return nil }
-        return completados.reduce(0) { $0 + ($1.estimatedAmount ?? 0) }
+    static let avisoMudanza = "La mudanza solo es deducible para militares en servicio activo y personal de la comunidad de inteligencia."
+
+    /// Sin respuesta del servidor el cálculo está pendiente.
+    static func estado(_ viaje: Viaje) -> EstadoDeduccion {
+        if viaje.status == .cancelado { return .cancelado }
+        if viaje.purpose == .personal { return .noDeducible }
+        if viaje.pendiente { return .pendiente }
+        if let deduccion = viaje.deduction { return deduccion.status }
+        return viaje.estimatedAmount == nil ? .pendiente : .calculada
     }
 
-    /// Total de las estadísticas: nil si hay recorridos sin tarifa o importes en otra moneda.
-    static func total(importes: [ImporteEstimado], viajesSinTarifa: Int) -> Double? {
-        guard viajesSinTarifa == 0, importes.allSatisfy({ $0.currency == Entorno.App.moneda }) else { return nil }
-        return importes.reduce(0) { $0 + $1.amount }
+    static func importe(_ viaje: Viaje) -> Double? {
+        guard estado(viaje) == .calculada else { return nil }
+        if let deduccion = viaje.deduction { return deduccion.amount }
+        return viaje.estimatedAmount
     }
 
-    /// Importe del recorrido en curso con la tarifa de la oficina; nil sin tarifa.
-    static func enCurso(millas: Double, tarifa: Double?) -> Double? { tarifa.map { millas * $0 } }
-
-    /// Texto del recorrido en curso, como en la pantalla de tracking: "12.34 USD" o "Sin tarifa configurada".
-    static func textoEnCurso(millas: Double, tarifa: Double?, moneda: String?) -> String {
-        guard let tarifa else { return sinTarifa }
-        return String(format: "%.2f %@", millas * tarifa, moneda ?? "").trimmingCharacters(in: .whitespaces)
+    /// "$8.36" o el motivo por el que no hay importe.
+    static func texto(_ viaje: Viaje) -> String {
+        importe(viaje).map(dolares) ?? motivo(estado(viaje))
     }
-    static let sinTarifa = "Sin tarifa configurada"
+
+    static func motivo(_ estado: EstadoDeduccion) -> String {
+        switch estado {
+        case .calculada, .pendiente: return "Cálculo pendiente"
+        case .noDeducible: return "Personal, no deducible"
+        case .faltaTasa: return "Falta la tasa del IRS para esta fecha"
+        case .cancelado: return "Viaje cancelado"
+        }
+    }
+
+    static func total(_ viajes: [Viaje]) -> TotalDeduccion {
+        let deducibles = viajes.filter { $0.status == .completado && $0.purpose != .personal }
+        let importes = deducibles.compactMap { importe($0) }
+        return TotalDeduccion(importe: importes.reduce(0, +), sinCalculo: deducibles.count - importes.count)
+    }
+
+    static func total(importes: [ImporteEstimado]) -> Double {
+        importes.filter { $0.currency == Entorno.App.moneda }.reduce(0) { $0 + $1.amount }
+    }
+
+    /// Tasa y vigencia con que se calculó, más el aviso de mudanza.
+    static func notas(_ viaje: Viaje) -> [String] {
+        var notas: [String] = []
+        if estado(viaje) == .calculada, let deduccion = viaje.deduction, let tasa = deduccion.ratePerMile {
+            notas.append("Tasa del IRS: \(textoTasa(tasa)) por milla\(vigencia(deduccion)).")
+        }
+        if viaje.purpose == .mudanza { notas.append(avisoMudanza) }
+        return notas
+    }
+
+    /// Recorrido en curso: "$8.36" o el motivo por el que aún no se puede estimar.
+    static func textoEnCurso(proposito: PropositoViaje?, millas: Double, tasa: Double?) -> String {
+        if proposito == .personal { return motivo(.noDeducible) }
+        return tasa.map { dolares(millas * $0) } ?? motivo(.pendiente)
+    }
+
+    static func dolares(_ importe: Double) -> String {
+        importe.formatted(.currency(code: "USD").precision(.fractionLength(2)).locale(Locale(identifier: "en_US")))
+    }
+
+    /// Las tasas del IRS pueden llevar medio centavo: "$0.725".
+    static func textoTasa(_ tasa: Double) -> String {
+        tasa.formatted(.currency(code: "USD").precision(.fractionLength(2...4)).locale(Locale(identifier: "en_US")))
+    }
+
+    private static func vigencia(_ deduccion: DeduccionViaje) -> String {
+        guard let desde = deduccion.effectiveFrom.flatMap(fechaCalendario),
+              let hasta = deduccion.effectiveTo.flatMap(fechaCalendario) else { return "" }
+        return ", vigente del \(desde) al \(hasta)"
+    }
+
+    /// "2026-01-01" → "1 ene 2026", sin pasar por la zona horaria.
+    private static func fechaCalendario(_ texto: String) -> String? {
+        let meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+        let partes = texto.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard partes.count == 3, (1...12).contains(partes[1]) else { return nil }
+        return "\(partes[2]) \(meses[partes[1] - 1]) \(partes[0])"
+    }
 }
 
 /// Filtros del historial. Se aplican en el iPhone sobre el listado completo, igual que `history.page.ts`.
@@ -159,7 +212,7 @@ struct FiltroHistorial: Equatable {
     }
 
     func totalMillas(_ viajes: [Viaje]) -> Double { aplicar(a: viajes).reduce(0) { $0 + $1.distanceMiles } }
-    func deduccionTotal(_ viajes: [Viaje]) -> Double? { Deducciones.total(aplicar(a: viajes)) }
+    func deduccionTotal(_ viajes: [Viaje]) -> TotalDeduccion { Deducciones.total(aplicar(a: viajes)) }
 
     private static func fechaTexto(_ fecha: Date) -> String {
         fecha.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "es")))
@@ -350,7 +403,8 @@ final class ServicioViajesAPI: ServicioViajes {
         return EstadisticasUsuario(
             totalTrips: dto.totalTrips ?? 0, totalMiles: dto.totalMiles ?? 0, totalKilometers: dto.totalKilometers ?? 0,
             totalDurationSeconds: dto.totalDurationSeconds ?? 0,
-            totalDeductionAmount: Deducciones.total(importes: importes, viajesSinTarifa: dto.tripsWithoutRate ?? 0),
+            totalDeductionAmount: Deducciones.total(importes: importes),
+            deductionThisMonth: dto.deductionThisMonth ?? 0, deductionThisYear: dto.deductionThisYear ?? 0,
             estimatedAmounts: importes, tripsWithoutRate: dto.tripsWithoutRate ?? 0,
             tripsThisWeek: dto.tripsThisWeek ?? 0, milesThisWeek: dto.milesThisWeek ?? 0,
             tripsThisMonth: dto.tripsThisMonth ?? 0, milesThisMonth: dto.milesThisMonth ?? 0,
@@ -361,14 +415,6 @@ final class ServicioViajesAPI: ServicioViajes {
 
     func millajeUltimosSieteDias() async throws -> [MillajeDiario] {
         try await api.pedir(.get, Entorno.Rutas.estadisticasDiarias, consulta: ["days": "7", "timeZone": sesion.zonaHoraria])
-    }
-
-    func estimadoDelMes() async throws -> Double? {
-        let ahora = Date.now
-        let inicio = Calendar.current.dateInterval(of: .month, for: ahora)?.start ?? ahora
-        let delMes = try await traerViajes(FiltrosViaje(startDate: inicio, endDate: ahora, status: .completado), publicar: false)
-        if delMes.contains(where: { $0.estimatedAmount == nil || $0.currency != Entorno.App.moneda }) { return nil }
-        return delMes.reduce(0) { $0 + ($1.estimatedAmount ?? 0) }
     }
 
     func sincronizarPendientes() async throws { try await cola.vaciar() }

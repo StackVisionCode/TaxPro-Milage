@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { CommunicationRealtimeService } from './communication-realtime.service';
@@ -8,9 +8,13 @@ import { PeerConnectionFactory, PeerLink, PeerSignalKind } from './media/peer-co
 import { MeetingRtcService } from './meeting-rtc.service';
 import { MeetingSfuService } from './meeting-sfu.service';
 import { MeetingSnapshotDto, MeetingJoinAck } from './meeting.model';
-import { CallKind, IncomingCall } from './communication.model';
+import { CallHistory, CallKind, IncomingCall } from './communication.model';
 import { MediaPolicyDto } from './media/media-policy.model';
+import { RingAnswer, incomingRing } from './incoming-ring';
 import { ongoingCall } from './ongoing-call';
+
+/** La llamada se canceló o cambió mientras se preparaba: no es un fallo que mostrar. */
+export const SESSION_CHANGED = 'La sesion cambio.';
 
 interface Session {
   id: string;
@@ -42,6 +46,10 @@ export class MobileSessionService {
   readonly audioEnabled = signal(true);
   readonly videoEnabled = signal(false);
   readonly error = signal<string | null>(null);
+  /** Ya se tocó Aceptar y se está conectando. */
+  readonly answering = signal(false);
+  /** Aviso breve cuando ya no hay pantalla de llamada donde mostrarlo. */
+  readonly notice = signal<string | null>(null);
   readonly recording = signal<string | null>(null);
   readonly consent = signal<{ type: 'call' | 'meeting'; id: string } | null>(null);
   readonly snapshot = signal<MeetingSnapshotDto | null>(null);
@@ -52,6 +60,7 @@ export class MobileSessionService {
   private generation = 0;
   private signalQueues = new Map<string, Promise<void>>();
   private starting = false;
+  private ringing: string | null = null;
   private background = false;
   private sfuStarting: Promise<boolean> | null = null;
   constructor() {
@@ -59,6 +68,8 @@ export class MobileSessionService {
     if (Capacitor.getPlatform() === 'android')
       void App.addListener('appStateChange', (s) => this.setBackground(!s.isActive));
     ongoingCall.onHangup(() => void this.hangup().catch((e) => this.fail(e)));
+    effect(() => this.syncRing());
+    incomingRing.onAnswer((answer) => void this.onRingAnswer(answer));
     this.realtime.accountChanged$.subscribe(() => this.cleanup());
     this.realtime.on<IncomingCall>('call.incoming').subscribe((dto) => {
       if (this.session()) return;
@@ -188,10 +199,67 @@ export class MobileSessionService {
       this.starting = false;
     }
   }
+  /** Un solo timbre: suena mientras la llamada entrante está en pantalla y nadie la contestó. */
+  private syncRing() {
+    const s = this.session();
+    const id = s?.phase === 'incoming' && !this.answering() ? s.id : null;
+    if (id === this.ringing) return;
+    if (this.ringing) incomingRing.stop(this.ringing);
+    this.ringing = id;
+    if (id) incomingRing.start(id, s!.kind === 'Video');
+  }
+  async onRingAnswer(answer: RingAnswer) {
+    const { callId } = answer;
+    if (!this.tokens.decodeToken()) {
+      incomingRing.stop(callId);
+      return;
+    }
+    try {
+      if (answer.accion === 'aceptar') await this.answer(callId, answer.video ? 'Video' : 'Audio');
+      else if (answer.accion === 'rechazar') await this.decline(callId);
+      else if (answer.accion === 'terminada') this.closeIncoming(callId);
+      else await this.recoverIncoming(callId);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'No se pudo contestar la llamada.';
+      if (answer.accion === 'aceptar' && message !== SESSION_CHANGED) this.notice.set(message);
+    }
+  }
+  /** Contestada desde la pantalla de llamada del teléfono: la app puede estar recién abierta y sin datos. */
+  private async answer(callId: string, kind: CallKind) {
+    const s = this.session();
+    if (s && s.id !== callId) return;
+    if (!s) {
+      if (this.starting) return;
+      this.error.set(null);
+      this.answering.set(true);
+      this.session.set({ id: callId, type: 'call', phase: 'incoming', title: 'Tu oficina', kind });
+      const generation = this.generation;
+      try {
+        const call = await this.api.callDetail(callId);
+        if (generation !== this.generation) return;
+        if (call.status !== 'Ringing') throw new Error('La llamada ya terminó.');
+        this.session.set(this.incomingFrom(call));
+      } catch (e) {
+        if (generation === this.generation) this.cleanup();
+        throw e;
+      }
+      this.answering.set(false);
+    }
+    await this.accept();
+  }
+  private async decline(callId: string) {
+    this.closeIncoming(callId);
+    await this.realtime.command('call.reject', { callId, clientKey: crypto.randomUUID() });
+  }
+  private closeIncoming(callId: string) {
+    const s = this.session();
+    if (s?.id === callId && s.phase === 'incoming' && !this.answering()) this.cleanup();
+  }
   async accept() {
     const s = this.session();
-    if (s?.phase !== 'incoming') return;
+    if (s?.phase !== 'incoming' || this.answering()) return;
     const generation = this.generation;
+    this.answering.set(true);
     try {
       await this.capture(s.kind === 'Video', s.title);
       if (generation !== this.generation) return;
@@ -203,6 +271,8 @@ export class MobileSessionService {
     } catch (e) {
       this.cleanup();
       throw e;
+    } finally {
+      this.answering.set(false);
     }
   }
   async join(meetingId: string, passcode?: string, invitationToken?: string, video = true) {
@@ -244,7 +314,7 @@ export class MobileSessionService {
     const generation = this.generation;
     const policy = await this.api.policy();
     const ice = await this.api.ice();
-    if (generation !== this.generation) throw new Error('La sesion cambio.');
+    if (generation !== this.generation) throw new Error(SESSION_CHANGED);
     const camera = policy.video.camera;
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -259,7 +329,7 @@ export class MobileSessionService {
     });
     if (generation !== this.generation) {
       stream.getTracks().forEach((t) => t.stop());
-      throw new Error('La sesion cambio.');
+      throw new Error(SESSION_CHANGED);
     }
     this.policy = policy;
     this.iceServers = ice.iceServers;
@@ -477,6 +547,7 @@ export class MobileSessionService {
   async hangup() {
     const s = this.session();
     if (!s) return;
+    if (s.phase === 'incoming') incomingRing.stop(s.id);
     const event =
       s.type === 'meeting'
         ? 'meeting.leave'
@@ -510,19 +581,23 @@ export class MobileSessionService {
       (c) =>
         c.status === 'Ringing' &&
         c.direction === 'incoming' &&
-        Date.now() - Date.parse(c.ringingAtUtc) < 60000
+        // Pedida por su id, el estado recién leído del servidor basta: el timbre puede durar más de un minuto
+        (!!callId || Date.now() - Date.parse(c.ringingAtUtc) < 60000)
     );
-    if (call)
-      this.session.set({
-        id: call.id,
-        type: 'call',
-        phase: 'incoming',
-        title: call.counterpart.displayName || 'Oficina',
-        kind: call.kind,
-        peerId: call.counterpart.userId,
-        caller: false,
-        conversationId: call.conversationId,
-      });
+    if (call) this.session.set(this.incomingFrom(call));
+    else if (callId) incomingRing.stop(callId);
+  }
+  private incomingFrom(call: CallHistory): Session {
+    return {
+      id: call.id,
+      type: 'call',
+      phase: 'incoming',
+      title: call.counterpart.displayName || 'Oficina',
+      kind: call.kind,
+      peerId: call.counterpart.userId,
+      caller: false,
+      conversationId: call.conversationId,
+    };
   }
   private async rejoin() {
     const s = this.session();
@@ -546,6 +621,7 @@ export class MobileSessionService {
   }
   cleanup() {
     ++this.generation;
+    this.answering.set(false);
     ongoingCall.stop();
     for (const peer of this.peers.values()) peer.close();
     this.peers.clear();

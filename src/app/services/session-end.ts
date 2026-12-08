@@ -43,9 +43,9 @@ export class QuickSignInDisabledError extends Error {
   }
 }
 
-/** Sin respuesta, timeout o servidor caído: la sesión sigue siendo válida. */
+/** Sin respuesta, timeout, servidor caído o demasiadas peticiones: la sesión sigue siendo válida. */
 export function isTransientRefreshFailure(error: unknown): boolean {
-  if (error instanceof HttpErrorResponse) return error.status === 0 || error.status === 408 || error.status >= 500;
+  if (error instanceof HttpErrorResponse) return [0, 408, 429].includes(error.status) || error.status >= 500;
   return error instanceof Error && error.name === 'TimeoutError';
 }
 

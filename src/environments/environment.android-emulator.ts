@@ -5,7 +5,6 @@ export const environment = {
   ...productionEnvironment,
   production: false,
   apiUrl: 'http://10.0.2.2:5047',
-  // Pasa a true cuando exista android/app/google-services.json (Firebase). Con true y sin ese archivo,
-  // registrar el push cierra la app porque Firebase no está inicializado.
-  communication: { androidPushConfigured: false },
+  // Necesita android/app/google-services.json; sin ese archivo la app de Android no compila.
+  communication: { androidPushConfigured: true },
 };

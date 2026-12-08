@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -24,12 +25,47 @@
 
         </activity>
 
+        <!-- Llamada entrante con la app cerrada o el teléfono bloqueado. Solo la abre la propia app -->
+        <activity
+            android:name=".LlamadaEntranteActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/LlamadaEntrante"
+            android:turnScreenOn="true" />
+
+        <receiver
+            android:name=".RechazarLlamadaReceiver"
+            android:exported="false" />
+
+        <!-- Sustituye al de Capacitor: las llamadas suenan en nativo y lo demás sigue por su camino -->
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".ServicioAvisos"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Mantiene la llamada al salir de la app; se detiene si la app se cierra desde recientes -->
         <service
             android:name=".ServicioLlamada"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback"
             android:stopWithTask="true" />
+
+        <!-- Graba la ruta con la pantalla apagada o la app cerrada; sigue aunque se quite de recientes -->
+        <service
+            android:name=".ServicioRecorrido"
+            android:exported="false"
+            android:foregroundServiceType="location"
+            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -54,8 +90,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Timbre de llamada entrante -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Llamada en curso con la app en segundo plano -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

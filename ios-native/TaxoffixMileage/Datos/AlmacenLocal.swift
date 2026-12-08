@@ -40,6 +40,8 @@ enum ClavesAlmacen {
     static func cola(_ ambito: String) -> String { "mobile_sync_v1:\(ambito)" }
     static func tracking(_ ambito: String) -> String { "mobile_tracking_v1:\(ambito)" }
     static func cacheViajes(_ ambito: String) -> String { "mobile_cache_v1:\(ambito)" }
+    /// Último vehículo usado: permite iniciar un recorrido sin señal.
+    static func vehiculo(_ ambito: String) -> String { "mobile_vehicle_v1:\(ambito)" }
     static let trackingTemporal = "taxpro_temp_tracking"
     static let minutosAutoStop = "autoStopMinutes"
     static let deteccionConduccion = "drivingDetectionEnabled"

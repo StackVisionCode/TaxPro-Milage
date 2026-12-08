@@ -492,8 +492,8 @@ export class SettingsPage implements OnInit {
   // ===========================================
 
   private async showFinancialSettings() {
-    const alert=await this.alertController.create({header:'Tarifas de kilometraje',
-      message:'Las tarifas las configura tu oficina. Cada recorrido conserva la tarifa vigente al completarlo. Puedes consultar la configuracion en tu perfil.',buttons:['Entendido']});
+    const alert=await this.alertController.create({header:'Tasas de millaje del IRS',
+      message:'La deducción se estima con la tasa oficial del IRS vigente en la fecha de cada viaje. Tu preparador confirma el importe final en tu declaración.',buttons:['Entendido']});
     await alert.present();
   }
 

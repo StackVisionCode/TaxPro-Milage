@@ -150,7 +150,8 @@ final class ColaViajes {
 
     /// Deja la petición guardada de forma durable; estar sin conexión no borra el recorrido.
     /// Con `.tracking` solo agrega los puntos nuevos (en bloques de hasta 256).
-    func registrar(_ estado: EstadoTracking, accion: AccionCola = .tracking) throws {
+    /// `en`: cuándo ocurrió la acción (ms), si no es ahora.
+    func registrar(_ estado: EstadoTracking, accion: AccionCola = .tracking, en momento: Double? = nil) throws {
         let ambito = try ambito()
         defer { programar() }
         var diario = try leer(ambito)
@@ -204,7 +205,7 @@ final class ColaViajes {
                 try guardar(ambito, diario)
                 return
             }
-            viaje.observedAt = max(FechasAPI.ms(), viaje.observedAt)
+            viaje.observedAt = max(momento ?? FechasAPI.ms(), viaje.observedAt)
             viaje.revision += 1
             var cuerpo: [String: ValorJSON] = [
                 "sequence": .entero(viaje.revision),
@@ -253,8 +254,8 @@ final class ColaViajes {
         try guardar(ambito, diario)
         try await vaciar()
         // Apartado por falta de acceso: el cambio sigue en cola, no está hecho
-        if let apartado = try leer(ambito).trips[dto.clientTripId], !apartado.operations.isEmpty, let rechazo = apartado.held {
-            throw ErrorApp.mensaje(rechazo.mensaje)
+        if let apartado = try leer(ambito).trips[dto.clientTripId], !apartado.operations.isEmpty {
+            throw ErrorApp.mensaje(apartado.held?.mensaje ?? Self.cambioNoAceptado)
         }
         return try ultimo(dto.clientTripId)
     }
@@ -303,10 +304,15 @@ final class ColaViajes {
         try await tarea.value
     }
 
+    private static let viajeNoAceptado =
+        "Un recorrido no se pudo sincronizar. Sigue guardado en tu teléfono y lo intentaremos de nuevo."
+    private static let cambioNoAceptado = "El servidor no aceptó el cambio. Actualiza la lista e inténtalo de nuevo."
+
     private func drenar(_ ambito: String) async throws {
         // Viajes apartados en esta pasada; se reintentan en la siguiente (reconexión, regreso a la app, sesión nueva)
         var apartados: Set<String> = []
         var rechazo: RechazoAcceso?
+        var noAceptado = false
         while mismaCuenta(ambito) {
             let diario = try leer(ambito)
             try guardar(ambito, diario)
@@ -314,7 +320,7 @@ final class ColaViajes {
             guard let viaje = diario.trips.values.filter({ !$0.operations.isEmpty && !apartados.contains($0.clientTripId) })
                 .min(by: { ($0.observedAt, $0.clientTripId) < ($1.observedAt, $1.clientTripId) }),
                   let op = viaje.operations.first else {
-                error = rechazo?.mensaje
+                error = rechazo?.mensaje ?? (noAceptado ? Self.viajeNoAceptado : nil)
                 return
             }
             guard mismaCuenta(ambito) else { return }
@@ -323,7 +329,13 @@ final class ColaViajes {
             do {
                 respuesta = try await mandar(viaje, op)
             } catch {
-                guard let rechazado = RechazoAcceso(error) else { throw error }
+                guard let rechazado = RechazoAcceso(error) else {
+                    // El servidor no acepta esta operación: no debe frenar a los demás viajes
+                    guard let api = error as? ErrorAPI, [400, 404, 409, 422].contains(api.estado) else { throw error }
+                    noAceptado = true
+                    apartados.insert(viaje.clientTripId)
+                    continue
+                }
                 rechazo = rechazado
                 apartados.insert(viaje.clientTripId)
                 var actual = try leer(ambito)

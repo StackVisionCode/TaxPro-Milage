@@ -109,10 +109,10 @@ struct PantallaAjustes: View {
         .avisoFlotantePerfil($aviso)
         .cargaBloqueantePerfil(mensajeCarga)
         // Financiero
-        .alert("Tarifas de kilometraje", isPresented: $mostrarFinanciero) {
+        .alert("Tasas de millaje del IRS", isPresented: $mostrarFinanciero) {
             Button("Entendido", role: .cancel) {}
         } message: {
-            Text("Las tarifas las configura tu oficina. Cada recorrido conserva la tarifa vigente al completarlo. Puedes consultar la configuración en tu perfil.")
+            Text("La deducción se estima con la tasa oficial del IRS vigente en la fecha de cada viaje. Tu preparador confirma el importe final en tu declaración.")
         }
         // Cambiar cuenta
         .alert("Cambiar Cuenta", isPresented: $mostrarCambioCuenta) {

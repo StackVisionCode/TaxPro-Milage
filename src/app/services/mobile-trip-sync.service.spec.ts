@@ -191,6 +191,50 @@ describe('Mobile durable tracking journal', () => {
     expect(service.pendingCount$.value).toBe(0);
   });
 
+  it('keeps a trip the server refuses and syncs the others', async () => {
+    await service.record(state());
+    await service.record({ ...state(), tripId: 'other-uuid' });
+    await failedFlush();
+    http.post.and.callFake((_url: string, body: any) =>
+      body.clientTripId === 'local-uuid'
+        ? throwError(() => new HttpErrorResponse({ status: 400 }))
+        : of({ ...ack(body), clientTripId: body.clientTripId })
+    );
+    await service.flush();
+    const trips = journal().trips;
+    expect(trips['local-uuid'].operations.length).toBe(1);
+    expect(trips['other-uuid'].operations.length).toBe(0);
+    expect(service.error$.value).toContain('no se pudo sincronizar');
+  });
+
+  it('goes on by itself a minute after reaching the rate limit', async () => {
+    http.post.and.callFake(() => throwError(() => new HttpErrorResponse({ status: 429 })));
+    const timer = spyOn(window, 'setTimeout').and.callThrough();
+    await service.record(state());
+    await failedFlush();
+    const retry = timer.calls.allArgs().find(([, wait]) => wait === 60_000);
+    expect(retry).toBeDefined();
+    clearTimeout(timer.calls.all().find((call) => call.args[1] === 60_000)!.returnValue);
+    http.post.and.callFake((_url: string, body: any) => of(ack(body)));
+    (retry![0] as () => void)();
+    await service.flush();
+    expect(service.pendingCount$.value).toBe(0);
+  });
+
+  it('tells the person when the server refuses an edit', async () => {
+    http.patch.and.callFake(() => throwError(() => new HttpErrorResponse({ status: 409 })));
+    await expectAsync(service.mutate(ack({}), 'edit', { notes: 'x' })).toBeRejectedWithError(/no aceptó el cambio/);
+  });
+
+  it('closes a trip at the time it really ended', async () => {
+    const trip = state();
+    const endedAt = trip.routePoints[0].timestamp + 4000;
+    await service.record(trip, 'complete', endedAt);
+    const { operations, local } = journal().trips['local-uuid'];
+    expect(operations[1].body.observedAt).toBe(new Date(endedAt).toISOString());
+    expect(local.endTime).toBe(new Date(endedAt).toISOString());
+  });
+
   describe('commercial rejection', () => {
     const notIncluded = (state: 'Grace' | 'NotIncluded', graceEndsAtUtc?: string) =>
       throwError(

@@ -85,7 +85,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { TripService } from '../../services/trip.service';
 import { Trip, TripPurpose, TripStatus } from '../../models/interfaces';
-import { environment } from '../../../environments/environment';
+import { deductionAmount, deductionText, deductionTotal, formatUsd } from '../../services/trip-deduction';
 
 @Component({
   selector: 'app-history',
@@ -191,12 +191,11 @@ export class HistoryPage implements OnInit {
     );
   });
 
-  // Computed: deducción total
-  totalDeduction = computed(() => {
-    const trips=this.filteredTrips().filter(t=>t.status==='Completed');
-    if(trips.some(t=>t.estimatedAmount==null || t.currency!==environment.app.currency)) return null;
-    return trips.reduce((n,t)=>n+(t.estimatedAmount ?? 0),0);
-  });
+  // Computed: deducción estimada de los viajes filtrados
+  totalDeduction = computed(() => deductionTotal(this.filteredTrips()));
+  readonly formatUsd = formatUsd;
+  readonly deductionAmount = deductionAmount;
+  readonly deductionText = deductionText;
 
   constructor() {
     addIcons({
@@ -421,10 +420,6 @@ export class HistoryPage implements OnInit {
       return `${hours}h ${minutes}m`;
     }
     return `${minutes} min`;
-  }
-
-  calculateTripDeduction(trip: Trip): string {
-    return trip.estimatedAmount == null ? 'Sin tarifa' : `${trip.estimatedAmount.toFixed(2)} ${trip.currency ?? ''}`;
   }
 
   getPurposeIcon(purpose: TripPurpose): string {

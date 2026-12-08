@@ -20,8 +20,8 @@ import SwiftUI
 //   · Reuniones con `strategy == "Sfu"` (mediasoup): NO. No hay cliente mediasoup oficial para Swift y
 //     negociar `meeting.sfu.*` a mano no se puede verificar sin servidor: `unirseAReunion` devuelve
 //     `.noCompatible` y la antesala ofrece el portal web.
-//   · Llamada entrante con la app cerrada o en segundo plano: NO (hace falta PushKit + CallKit + push
-//     VoIP del servidor). Con la app abierta suena por el socket.
+//   · Llamada entrante con la app cerrada o en segundo plano: suena por push VoIP + CallKit
+//     (`TimbreLlamadas`). Con la app abierta suena por el socket.
 //
 // La señalización que NO es de medios sigue en los servicios:
 //   · `ServicioLlamadas.iniciar / aceptar / rechazar / cancelar / terminar`  (call.initiate, call.accept…)

@@ -14,7 +14,7 @@ import {
   expandOutline,
 } from 'ionicons/icons';
 import { InfinityLoaderComponent } from '../shared/infinity-loader.component';
-import { MobileSessionService } from './mobile-session.service';
+import { MobileSessionService, SESSION_CHANGED } from './mobile-session.service';
 import { CommunicationMediaDirective } from './communication-media.directive';
 import { isEmbedded } from './embedded-host';
 @Component({
@@ -126,7 +126,13 @@ import { isEmbedded } from './embedded-host';
       </div>
       }
       <footer>
-        @if(s.phase==='incoming'){
+        @if(s.phase==='incoming' && calls.answering()){
+        <div class="answering" role="status">
+          <app-infinity-loader [size]="56" [light]="true" aria-hidden="true" />
+          <p>Conectando…</p>
+          <button type="button" class="answering__cancel" (click)="run(calls.hangup())">Cancelar</button>
+        </div>
+        }@else if(s.phase==='incoming'){
         <div class="ring">
           <button
             class="ring__btn hangup"
@@ -199,6 +205,8 @@ import { isEmbedded } from './embedded-host';
         }
       </footer>
     </section>
+    } @else if (calls.notice()) {
+    <p class="call-notice" role="status">{{ calls.notice() }}</p>
     }`,
   styles: [
     `
@@ -573,6 +581,40 @@ import { isEmbedded } from './embedded-host';
         border-radius: 50%;
         font-size: 30px;
       }
+      .answering {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        min-height: 104px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .answering__cancel {
+        min-height: 48px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.15);
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .call-notice {
+        position: fixed;
+        left: 20px;
+        right: 20px;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 100px);
+        z-index: 100000;
+        margin: 0;
+        padding: 14px 18px;
+        border-radius: 16px;
+        background: #111318;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      }
       .hangup .ring__circle {
         background: #dc2626;
       }
@@ -857,6 +899,11 @@ export class SessionOverlayComponent implements OnDestroy {
   }
 
   /** Botón atrás de Android: con la sesión a pantalla completa la minimiza en vez de salir de ella. */
+  private hideNotice = effect((onCleanup) => {
+    if (!this.calls.notice()) return;
+    const timer = setTimeout(() => this.calls.notice.set(null), 4000);
+    onCleanup(() => clearTimeout(timer));
+  });
   private syncBackButton = effect(() => {
     const s = this.calls.session();
     const fullScreen = !!s && this.canMinimize(s) && !this.isMini(s);
@@ -940,7 +987,10 @@ export class SessionOverlayComponent implements OnDestroy {
     try {
       await task;
     } catch (e) {
-      this.calls.error.set(e instanceof Error ? e.message : 'No se pudo completar la accion.');
+      const message = e instanceof Error ? e.message : 'No se pudo completar la accion.';
+      // Sin llamada en pantalla el error no se vería
+      if (this.calls.session()) this.calls.error.set(message);
+      else if (message !== SESSION_CHANGED) this.calls.notice.set(message);
     }
   }
 }

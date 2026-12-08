@@ -205,9 +205,9 @@ struct PantallaDetalleViaje: View {
                 cifra("Vel. prom.", "\(FormatoHistorial.numero(viaje.averageSpeedMph ?? 0, 1)) mph",
                       etiquetaHablada: "Velocidad promedio",
                       hablado: "\(FormatoHistorial.numero(viaje.averageSpeedMph ?? 0, 1)) millas por hora")
-                cifra("Vel. máx.", "\(FormatoHistorial.numero(viaje.maxSpeedMph ?? 0, 1)) mph",
+                cifra("Vel. máx.", viaje.velocidadMaximaReal.map { "\(FormatoHistorial.numero($0, 1)) mph" } ?? "No disponible",
                       etiquetaHablada: "Velocidad máxima",
-                      hablado: "\(FormatoHistorial.numero(viaje.maxSpeedMph ?? 0, 1)) millas por hora")
+                      hablado: viaje.velocidadMaximaReal.map { "\(FormatoHistorial.numero($0, 1)) millas por hora" } ?? "No disponible")
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -288,9 +288,21 @@ struct PantallaDetalleViaje: View {
                     deduccion(viaje)
                 }
             }
+            ForEach(notas(viaje), id: \.self) { nota in
+                Text(nota)
+                    .font(.inter(13, .medio, relativa: .footnote))
+                    .foregroundStyle(Paleta.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Medidas.sangriaTitulo)
+    }
+
+    private func notas(_ viaje: Viaje) -> [String] {
+        Deducciones.notas(viaje)
+            + (viaje.rutaIncompleta ? ["Ruta incompleta: hubo tramos sin señal y las millas pueden ser menos que las recorridas."] : [])
     }
 
     private func distancia(_ viaje: Viaje) -> some View {
@@ -313,8 +325,8 @@ struct PantallaDetalleViaje: View {
     }
 
     private func deduccion(_ viaje: Viaje) -> some View {
-        let texto = FormatoHistorial.deduccionDetalle(viaje)
-        return Text(texto)
+        let texto = Deducciones.texto(viaje)
+        return Text(Deducciones.importe(viaje) == nil ? texto : "\(texto) estimado")
             .font(.pildora)
             .monospacedDigit()
             .foregroundStyle(TonoPastel.menta.tinta)
@@ -323,7 +335,7 @@ struct PantallaDetalleViaje: View {
             .padding(.vertical, 8)
             .background(TonoPastel.menta.fondo, in: Capsule())
             .fixedSize()
-            .accessibilityLabel("Deducción")
+            .accessibilityLabel("Deducción estimada")
             .accessibilityValue(texto)
     }
 

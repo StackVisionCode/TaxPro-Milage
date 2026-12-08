@@ -186,7 +186,10 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         if sala != nil { throw ErrorApp.mensaje("Estás en una reunión. Sal de ella para contestar.") }
         try exigirLibre()
         guard await PermisosMedios.pedir(.audio) else { throw ErrorMedios.microfonoDenegado }
-        if entrante.tipo == .video, camaraDisponible { _ = await PermisosMedios.pedir(.video) }
+        // Contestada desde la pantalla de bloqueo: iOS no puede preguntar por la cámara y se entra solo con audio
+        let aLaVista = UIApplication.shared.applicationState == .active
+        enSegundoPlano = UIApplication.shared.applicationState == .background
+        if entrante.tipo == .video, camaraDisponible, aLaVista { _ = await PermisosMedios.pedir(.video) }
         try exigirLibre()
         // Pudo dejar de sonar mientras se pedía el permiso
         guard llamadas.entrante?.callId == entrante.callId else { throw ErrorApp.mensaje("La llamada ya no está disponible.") }
@@ -205,7 +208,8 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
                               participantes: [Self.par(entrante.callerUserId, entrante.nombre)])
         actualizarDispositivo()
         tiempoExtra.pedir()
-        await LlamadaDelSistema.compartida.empezar(nombre: entrante.nombre, conVideo: entrante.tipo == .video)
+        await LlamadaDelSistema.compartida.empezar(idLlamada: entrante.callId, nombre: LlamadaDelSistema.nombreSinPersona,
+                                                   conVideo: entrante.tipo == .video)
         guard mia == generacion else { return }
         do {
             try await llamadas.aceptar(idLlamada: entrante.callId)
@@ -230,8 +234,19 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         aviso.pedir()
         defer { aviso.soltar() }
         limpiar()
+        // Colgó mientras conectaba: la pantalla de entrante no debe volver
+        if !actual.soyQuienLlama, let id = actual.id, llamadas.entrante?.callId == id { llamadas.silenciarEntrante() }
         guard let id = actual.id else { return }   // sin id aún: `iniciarLlamada` la cancela al llegar el ack
-        if cancelando { try? await llamadas.cancelar(idLlamada: id) } else { try? await llamadas.terminar(idLlamada: id) }
+        if cancelando {
+            try? await llamadas.cancelar(idLlamada: id)
+            return
+        }
+        do {
+            try await llamadas.terminar(idLlamada: id)
+        } catch {
+            // Colgó antes de que el servidor supiera que contestaba: para la oficina todavía suena
+            if !actual.soyQuienLlama, actual.fase == .conectando { try? await llamadas.rechazar(idLlamada: id) }
+        }
     }
 
     /// `call.state_changed` de la llamada en curso.
@@ -288,7 +303,10 @@ final class ProveedorMediosWebRTC: ProveedorMedios {
         }
 
         self.politica = politica
-        let quiereVideo = actual.tipo == .video && !politica.prefiereSoloAudio
+        // Contestada bloqueado y sin permiso de cámara aún: no se espera la pregunta, se entra con audio
+        let puedePreguntar = AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined
+            || UIApplication.shared.applicationState == .active
+        let quiereVideo = actual.tipo == .video && !politica.prefiereSoloAudio && puedePreguntar
         AudioDeSesion.preparar(conVideo: actual.tipo == .video)
         let locales = MediosLocales(perfil: politica.video?.camera)
         locales.microfonoActivo = microfonoActivo

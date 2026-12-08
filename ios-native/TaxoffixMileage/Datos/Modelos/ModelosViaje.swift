@@ -80,7 +80,29 @@ enum EstadoSincronizacion: String, Codable, Hashable {
     case sincronizado = "synced"
 }
 
-/// Recorrido (`Trip`). Los importes vienen del servidor: sin tarifa, `estimatedAmount` es nil.
+/// Por qué un recorrido tiene, o no, deducción estimada con la tasa del IRS.
+enum EstadoDeduccion: String, Codable, Hashable {
+    case calculada = "Calculated"
+    case pendiente = "Pending"
+    case noDeducible = "NotDeductible"
+    case faltaTasa = "RateMissing"
+    case cancelado = "Cancelled"
+
+    init(from decoder: Decoder) throws {
+        self = EstadoDeduccion(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .pendiente
+    }
+}
+
+/// Deducción que calcula el servidor (`TripDeduction`). Las fechas llegan como "yyyy-MM-dd".
+struct DeduccionViaje: Codable, Equatable, Hashable {
+    var status: EstadoDeduccion
+    var ratePerMile: Double? = nil
+    var amount: Double? = nil
+    var effectiveFrom: String? = nil
+    var effectiveTo: String? = nil
+}
+
+/// Recorrido (`Trip`). La deducción viene del servidor.
 struct Viaje: Codable, Equatable, Hashable, Identifiable {
     var id: String
     var clientTripId: String? = nil
@@ -89,6 +111,9 @@ struct Viaje: Codable, Equatable, Hashable, Identifiable {
     var estimatedAmount: Double? = nil
     var currency: String? = nil
     var ratePerMile: Double? = nil
+    var deduction: DeduccionViaje? = nil
+    /// Más del 10 % de la distancia son saltos sin señal; lo decide el servidor.
+    var routeIncomplete: Bool? = nil
     var syncState: EstadoSincronizacion? = nil
     var vehicleId: String? = nil
     var vehiclePlate: String? = nil
@@ -113,6 +138,13 @@ struct Viaje: Codable, Equatable, Hashable, Identifiable {
 
     /// Pendiente de que el servidor lo confirme: no se puede editar ni borrar todavía.
     var pendiente: Bool { syncState == .pendiente }
+    /// Lo que diga el servidor; sin sincronizar, la misma regla sobre la ruta guardada.
+    var rutaIncompleta: Bool { routeIncomplete ?? RutaViaje.incompleta(route) }
+    /// Una máxima menor que la media no es real: el teléfono no informó la velocidad.
+    var velocidadMaximaReal: Double? {
+        guard let maxima = maxSpeedMph, maxima > 0, maxima >= averageSpeedMph ?? 0 else { return nil }
+        return maxima
+    }
 }
 
 extension Viaje {
@@ -121,7 +153,8 @@ extension Viaje {
         self.init(
             id: t.id, clientTripId: t.clientTripId, revision: t.revision,
             lastAcceptedPointSequence: t.lastAcceptedPointSequence, estimatedAmount: t.estimatedAmount,
-            currency: t.currency, ratePerMile: t.ratePerMile, syncState: .sincronizado,
+            currency: t.currency, ratePerMile: t.ratePerMile, deduction: t.deduction, routeIncomplete: t.routeIncomplete,
+            syncState: .sincronizado,
             vehicleId: t.vehicleId, vehiclePlate: t.vehiclePlate, startTime: t.startTime, endTime: t.endTime,
             status: t.status, purpose: t.purpose, notes: t.notes,
             startLocation: ruta.first ?? PuntoGPS(latitude: 0, longitude: 0, timestamp: FechasAPI.ms(t.startTime)),
@@ -170,8 +203,10 @@ struct EstadisticasUsuario: Equatable {
     var totalMiles = 0.0
     var totalKilometers = 0.0
     var totalDurationSeconds = 0.0
-    /// Suma de los importes del servidor; nil si algún recorrido no tiene tarifa o hay monedas distintas a USD.
-    var totalDeductionAmount: Double? = nil
+    /// Suma en dólares de las deducciones calculadas; `tripsWithoutRate` son las que faltan.
+    var totalDeductionAmount = 0.0
+    var deductionThisMonth = 0.0
+    var deductionThisYear = 0.0
     var estimatedAmounts: [ImporteEstimado] = []
     var tripsWithoutRate = 0
     var tripsThisWeek = 0
@@ -210,18 +245,4 @@ struct MillajeMensual: Codable, Equatable, Hashable {
     var miles: Double
     var trips: Int
     var deduction: Double
-}
-
-/// `IIRSConfiguration`: la tarifa de la oficina con la forma antigua que guarda el panel.
-struct ConfiguracionIRS: Codable, Equatable {
-    var id: String
-    var companyId: String
-    var customerId: String?
-    var taxUserId: String
-    var name: String?
-    var currency: String?
-    var mileageRate: Double?
-    var distanceUnit: String
-    var isActive: Bool
-    var isAll: Bool
 }

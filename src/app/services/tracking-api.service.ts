@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpEvent } from '@angular/common/http';
-import { Observable, from, EMPTY, firstValueFrom } from 'rxjs';
-import { expand, map, reduce } from 'rxjs/operators';
+import { HttpClient, HttpErrorResponse, HttpEvent } from '@angular/common/http';
+import { Observable, from, EMPTY, TimeoutError, firstValueFrom } from 'rxjs';
+import { expand, map, reduce, timeout } from 'rxjs/operators';
 
 import { environment } from '../../environments/environment';
 import {
@@ -13,6 +13,7 @@ import {
   VehiclePhotoLink,
   VehiclePhotoUploadResult,
 } from '../models/interfaces';
+import { MobileTrackingPlatform } from './mobile-tracking-platform.service';
 import { MobileTripSyncService } from './mobile-trip-sync.service';
 
 @Injectable({
@@ -21,6 +22,7 @@ import { MobileTripSyncService } from './mobile-trip-sync.service';
 export class TrackingApiService {
   private http = inject(HttpClient);
   private sync = inject(MobileTripSyncService);
+  private platform = inject(MobileTrackingPlatform);
 
   urlVehicle: string = environment.apiUrl + environment.endpoints.profileVehicle;
   urlGetVehicle: string = environment.apiUrl + environment.endpoints.getProfileVehicle;
@@ -65,6 +67,23 @@ export class TrackingApiService {
     return this.getVehicles().pipe(
       map((vehicles) => vehicles.find((vehicle) => vehicle.isDefault) ?? vehicles[0] ?? null)
     );
+  }
+
+  /** Vehículo para iniciar un viaje; sin respuesta del servidor, el último que se usó en esta cuenta. */
+  async vehicleForTrip(): Promise<string | null> {
+    const key = `mobile_vehicle_v1:${this.sync.scope()}`;
+    try {
+      const vehicle = await firstValueFrom(this.getProfileVehicle().pipe(timeout(5000)));
+      if (vehicle?.id) await this.platform.write(key, vehicle.id);
+      return vehicle?.id ?? null;
+    } catch (error) {
+      const unreachable =
+        error instanceof TimeoutError ||
+        (error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500));
+      const saved = unreachable ? await this.platform.read(key) : null;
+      if (!saved) throw error;
+      return saved;
+    }
   }
 
   /** Sube la foto a Mobile (multipart, campo `file`); emite el progreso y el 202. */

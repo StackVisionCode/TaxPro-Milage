@@ -302,3 +302,14 @@ ion-item-option {
 ion-infinite-scroll {
   margin-top: -8px;
 }
+
+.hist-note {
+  margin: 8px 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--v2-muted);
+}
+
+.hist-item .v2-row__note.muted {
+  max-width: 150px;
+}

@@ -42,6 +42,9 @@ struct VistaLlamadaEntrante: View {
     let alRechazar: () -> Void
     let alAceptar: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
+
+    private var llamando: Bool { !rechazando && !aceptando }
     private var etiqueta: String { llamada.tipo == .video ? "Videollamada entrante" : "Llamada entrante" }
 
     var body: some View {
@@ -52,6 +55,7 @@ struct VistaLlamadaEntrante: View {
                 .tracking(1.4)
                 .foregroundStyle(.white.opacity(0.7))
             AvatarLlamada(nombre: llamada.nombre)
+                .background { if llamando, !reducirMovimiento { OndasLlamada() } }
                 .padding(.top, 22)
             Text(llamada.nombre)
                 .font(.inter(30, .seminegrita, relativa: .largeTitle))
@@ -75,12 +79,12 @@ struct VistaLlamadaEntrante: View {
                 }
             }
             HStack {
-                boton(simbolo: "phone.down.fill", titulo: "Rechazar", fondo: Paleta.rojo, accion: alRechazar)
+                boton(simbolo: "phone.down.fill", titulo: rechazando ? "Rechazando…" : "Rechazar", fondo: Paleta.rojo, accion: alRechazar)
                     .disabled(rechazando || aceptando)
                     .opacity(rechazando ? 0.6 : 1)
                 Spacer()
                 boton(simbolo: llamada.tipo == .video ? "video.fill" : "phone.fill", titulo: aceptando ? "Conectando…" : "Aceptar",
-                      fondo: Paleta.verde, accion: alAceptar)
+                      fondo: Paleta.verde, salta: llamando && !reducirMovimiento, accion: alAceptar)
                     .disabled(rechazando || aceptando)
                     .opacity(aceptando ? 0.6 : 1)
             }
@@ -94,13 +98,58 @@ struct VistaLlamadaEntrante: View {
         .accessibilityLabel("\(etiqueta) de \(llamada.nombre)")
     }
 
-    private func boton(simbolo: String, titulo: String, fondo: Color, accion: @escaping () -> Void) -> some View {
+    private func boton(simbolo: String, titulo: String, fondo: Color, salta: Bool = false, accion: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
             BotonRedondo(simbolo: simbolo, etiqueta: titulo, lado: 72, fondo: fondo, accion: accion)
+                .modifier(SaltoAlLlamar(activo: salta))
             Text(titulo)
                 .font(.inter(13, .seminegrita, relativa: .footnote))
                 .foregroundStyle(.white)
                 .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Ondas que salen del avatar mientras suena. Las mismas de la pantalla de Android.
+private struct OndasLlamada: View {
+    private static let vuelta = 2.4
+    private static let ondas = 3
+
+    var body: some View {
+        TimelineView(.animation) { linea in
+            Canvas { lienzo, medida in
+                let centro = CGPoint(x: medida.width / 2, y: medida.height / 2)
+                let base = min(medida.width, medida.height) / 4
+                let ahora = linea.date.timeIntervalSinceReferenceDate / Self.vuelta
+                for onda in 0..<Self.ondas {
+                    let avance = (ahora + Double(onda) / Double(Self.ondas)).truncatingRemainder(dividingBy: 1)
+                    let radio = base * (1 + avance)
+                    let circulo = Path(ellipseIn: CGRect(x: centro.x - radio, y: centro.y - radio, width: radio * 2, height: radio * 2))
+                    lienzo.stroke(circulo, with: .color(.white.opacity(0.3 * (1 - avance))), lineWidth: 2)
+                }
+            }
+        }
+        .frame(width: 288, height: 288)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Salto corto del botón Aceptar cada par de segundos, para que se vea dónde contestar.
+private struct SaltoAlLlamar: ViewModifier {
+    let activo: Bool
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat.zero, repeating: activo) { vista, alto in
+            vista.offset(y: activo ? alto : 0)
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(-12, duration: 0.22)
+                CubicKeyframe(0, duration: 0.2)
+                CubicKeyframe(-5, duration: 0.14)
+                CubicKeyframe(0, duration: 0.14)
+                LinearKeyframe(0, duration: 1.3)
+            }
         }
     }
 }

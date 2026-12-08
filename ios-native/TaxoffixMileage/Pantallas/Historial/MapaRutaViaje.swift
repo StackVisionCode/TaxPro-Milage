@@ -5,6 +5,7 @@ import SwiftUI
 /// Sustituye al mapa de Mapbox de `trip-detail.page.ts`.
 struct MapaRutaViaje: View {
     private let coordenadas: [CLLocationCoordinate2D]
+    private let tramos: [RutaViaje.Tramo]
     @State private var posicion: MapCameraPosition
 
     /// - Parameters:
@@ -13,6 +14,7 @@ struct MapaRutaViaje: View {
     ///   - margenAbajo: alto que tapa el resumen que se monta sobre el mapa.
     init(ruta: [PuntoGPS], margenArriba: CGFloat = 0, margenAbajo: CGFloat = 0) {
         coordenadas = ruta.map(\.coordenada)
+        tramos = RutaViaje.tramos(ruta)
         self.margenArriba = margenArriba
         self.margenAbajo = margenAbajo
         _posicion = State(initialValue: .rect(Self.encuadre(ruta)))
@@ -23,9 +25,12 @@ struct MapaRutaViaje: View {
 
     var body: some View {
         Map(position: $posicion, interactionModes: [.pan, .zoom]) {
-            if coordenadas.count > 1 {
-                MapPolyline(coordinates: coordenadas)
-                    .stroke(Paleta.primario, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            // Un tramo sin señal va punteado: es una recta, no el camino real
+            ForEach(tramos.indices, id: \.self) { i in
+                MapPolyline(coordinates: tramos[i].puntos.map(\.coordenada))
+                    .stroke(tramos[i].hueco ? Paleta.apagado : Paleta.primario,
+                            style: StrokeStyle(lineWidth: tramos[i].hueco ? 3 : 5, lineCap: .round, lineJoin: .round,
+                                               dash: tramos[i].hueco ? [4, 8] : []))
             }
             if let inicio = coordenadas.first {
                 Annotation("Inicio", coordinate: inicio, anchor: .center) {

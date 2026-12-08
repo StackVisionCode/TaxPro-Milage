@@ -733,7 +733,15 @@
       </div>
       <button type="button" class="v2-btn v2-btn--sm" (click)="enablePush()">Activar notificaciones</button>
     </div>
-    }
+    @if(push.callScreenBlocked()){
+    <div class="v2-card push">
+      <div class="push__info">
+        <span class="v2-tile butter" aria-hidden="true"><ion-icon name="call-outline" /></span>
+        <p>Para ver las llamadas de tu oficina con el teléfono bloqueado, permite las notificaciones a pantalla completa.</p>
+      </div>
+      <button type="button" class="v2-btn v2-btn--sm" (click)="allowCallScreen()">Permitir</button>
+    </div>
+    } }
     <app-notifications-section
       (openTarget)="openNoticeTarget($event)"
       (pushed)="childPushed.set($event)"

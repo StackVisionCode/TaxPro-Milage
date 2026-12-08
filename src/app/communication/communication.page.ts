@@ -1898,6 +1898,13 @@ export class CommunicationPage implements OnDestroy {
   }
 
   // ====================== Avisos push ======================
+  async allowCallScreen() {
+    try {
+      await this.push.allowCallScreen();
+    } catch (e) {
+      this.showError(e);
+    }
+  }
   async enablePush() {
     try {
       await this.push.enable();

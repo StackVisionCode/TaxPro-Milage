@@ -139,6 +139,14 @@ describe('SessionEnd', () => {
       expect(forget).not.toHaveBeenCalled();
     });
 
+    it('keeps the saved credentials when the server asks to wait', async () => {
+      const forget = jasmine.createSpy('forget').and.resolveTo();
+      await expectAsync(
+        renewQuickSignIn(() => Promise.reject(new HttpErrorResponse({ status: 429 })), forget)
+      ).toBeRejected();
+      expect(forget).not.toHaveBeenCalled();
+    });
+
     it('returns the new tokens when the refresh works', async () => {
       const forget = jasmine.createSpy('forget');
       await expectAsync(renewQuickSignIn(() => Promise.resolve('tokens'), forget)).toBeResolvedTo('tokens');

@@ -72,10 +72,17 @@
             >
             <span class="td-distance__unit">millas</span>
           </p>
-          <span class="td-deduction" aria-label="Deducción"
-            >{{ calculateDeduction() == null ? 'Sin tarifa' : (calculateDeduction() | number:'1.2-2') }} {{ trip?.currency }}</span
+          <span class="td-deduction" [class.is-text]="deductionAmount(trip) == null"
+            >{{ deductionText(trip) }}@if (deductionAmount(trip) != null) { estimado }</span
           >
         </div>
+        @for (note of deductionNotes(trip); track note) {
+        <p class="td-note">{{ note }}</p>
+        } @if (isRouteIncomplete(trip)) {
+        <p class="td-note">
+          Ruta incompleta: hubo tramos sin señal y las millas pueden ser menos que las recorridas.
+        </p>
+        }
       </section>
 
       <!-- Cifras -->
@@ -96,8 +103,8 @@
         <div class="v2-stat">
           <span class="v2-stat__label">Vel. máx.</span>
           <span class="v2-stat__value"
-            >{{ trip.maxSpeedMph || 0 | number:'1.1-1' }}
-            <small>mph</small></span
+            >@if (topSpeedMph(trip); as speed) {{{ speed | number:'1.1-1' }}
+            <small>mph</small>} @else {<small>No disponible</small>}</span
           >
         </div>
       </div>

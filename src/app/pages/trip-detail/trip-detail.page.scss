@@ -403,3 +403,15 @@ ion-back-button.td-back {
 .td-cancel {
   background: var(--v2-bg);
 }
+
+.td-note {
+  margin: 8px 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--v2-muted);
+}
+
+.td-deduction.is-text {
+  background: var(--v2-card);
+  color: var(--v2-muted);
+}

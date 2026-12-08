@@ -351,7 +351,6 @@ private struct BarraProgresoInicio: View {
 /// los recorridos del mes y la deducción del año.
 struct ContenidoTarjetaMillas: View {
     let estadisticas: EstadisticasUsuario?
-    let deduccionDelMes: Double?
     let cargando: Bool
 
     var body: some View {
@@ -373,7 +372,7 @@ struct ContenidoTarjetaMillas: View {
                             .foregroundStyle(Paleta.tinta)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
-                        Text(deduccionDelMes.map(FormatoInicio.moneda) ?? "Sin estimación")
+                        Text(estadisticas.map { FormatoInicio.moneda($0.deductionThisMonth) } ?? "—")
                             .font(.inter(15, .seminegrita, relativa: .subheadline))
                             .monospacedDigit()
                             .foregroundStyle(Paleta.sub)
@@ -386,8 +385,8 @@ struct ContenidoTarjetaMillas: View {
             HStack(alignment: .top, spacing: 12) {
                 ParTarjetaInicio("Recorridos del mes", valor: estadisticas.map { String($0.tripsThisMonth) }, cargando: cargando)
                 Spacer(minLength: 0)
-                ParTarjetaInicio("Deducción del año",
-                                 valor: estadisticas == nil ? nil : (estadisticas?.totalDeductionAmount.map(FormatoInicio.moneda) ?? "Sin estimación"),
+                ParTarjetaInicio("Deducción estimada del año",
+                                 valor: estadisticas.map { FormatoInicio.moneda($0.deductionThisYear) },
                                  cargando: cargando, alFinal: true)
             }
         }

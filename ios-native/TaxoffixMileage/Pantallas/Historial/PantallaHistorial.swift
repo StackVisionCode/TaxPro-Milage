@@ -228,17 +228,21 @@ struct PantallaHistorial: View {
 
     // MARK: - Resumen del período
 
-    private func resumen(viajes: Int, millas: Double, deduccion: Double?) -> some View {
-        HStack(alignment: .top, spacing: Medidas.separacionCorta) {
-            cifra("Millas", FormatoHistorial.fijo(millas, 1), .cielo)
-            cifra("Viajes", "\(viajes)", .lila)
-            if let deduccion {
-                cifra("Deducción", FormatoHistorial.deduccionTotal(deduccion), .menta)
-            } else {
-                CifraSinEstimacion()
+    private func resumen(viajes: Int, millas: Double, deduccion: TotalDeduccion) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: Medidas.separacionCorta) {
+                cifra("Millas", FormatoHistorial.fijo(millas, 1), .cielo)
+                cifra("Viajes", "\(viajes)", .lila)
+                cifra("Deducción estimada", Deducciones.dolares(deduccion.importe), .menta)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if deduccion.sinCalculo > 0 {
+                Text("El total no incluye \(deduccion.sinCalculo) \(deduccion.sinCalculo == 1 ? "viaje que aún no tiene" : "viajes que aún no tienen") cálculo.")
+                    .font(.inter(13, .medio, relativa: .footnote))
+                    .foregroundStyle(Paleta.sub)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// `TarjetaCifra` estirada al alto de la fila (el fondo repetido rellena lo que falte).
@@ -251,12 +255,12 @@ struct PantallaHistorial: View {
     // MARK: - Fila de viaje
 
     private func fila(_ viaje: Viaje, primera: Bool, ultima: Bool) -> some View {
-        let deduccion = FormatoHistorial.deduccionFila(viaje)
+        let deduccion = Deducciones.texto(viaje)
         return FilaLista(viaje.purpose.etiqueta, subtitulo: detalle(viaje),
                          mosaico: Mosaico(simbolo: viaje.purpose.simbolo, tono: viaje.purpose.tonoHistorial),
                          valor: "\(FormatoHistorial.fijo(viaje.distanceMiles)) mi",
-                         nota: deduccion ?? FormatoHistorial.sinTarifa,
-                         tonoNota: deduccion == nil ? .apagado : .verde) {
+                         nota: Deducciones.estado(viaje) == .faltaTasa ? "Falta la tasa del IRS" : deduccion,
+                         tonoNota: Deducciones.importe(viaje) == nil ? .apagado : .verde) {
             ruta.append(viaje.id)
         }
         // La primera fila de cada tarjeta no lleva línea encima.
@@ -302,13 +306,13 @@ struct PantallaHistorial: View {
         return partes.joined(separator: " · ")
     }
 
-    private func descripcion(_ viaje: Viaje, deduccion: String?) -> String {
+    private func descripcion(_ viaje: Viaje, deduccion: String) -> String {
         var partes = [
             "Viaje de \(viaje.purpose.etiqueta.lowercased())",
             "\(FormatoHistorial.tituloDia(viaje.startTime).lowercased()) a las \(FormatoHistorial.hora(viaje.startTime))",
             FormatoHistorial.duracionHablada(viaje.durationSeconds),
             "\(FormatoHistorial.fijo(viaje.distanceMiles)) millas",
-            deduccion.map { "deducción \($0)" } ?? "sin tarifa",
+            "deducción estimada: \(deduccion)",
         ]
         if viaje.pendiente {
             partes.append("pendiente de sincronizar")
@@ -395,29 +399,6 @@ private struct GrupoDeViajes: Identifiable {
         }
         if let dia { grupos.append(GrupoDeViajes(dia: dia, viajes: delDia)) }
         return grupos
-    }
-}
-
-/// La tarjeta de deducción cuando no hay estimación: el texto no cabe con el tamaño de cifra de `TarjetaCifra`.
-private struct CifraSinEstimacion: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Deducción")
-                .font(.inter(12, .seminegrita, relativa: .caption))
-                .opacity(0.75)
-            Text(FormatoHistorial.sinEstimacion)
-                .font(.inter(13, .seminegrita, relativa: .footnote))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(TonoPastel.menta.tinta)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(14)
-        .background(TonoPastel.menta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioTarjeta, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Deducción")
-        .accessibilityValue(FormatoHistorial.sinEstimacion)
     }
 }
 

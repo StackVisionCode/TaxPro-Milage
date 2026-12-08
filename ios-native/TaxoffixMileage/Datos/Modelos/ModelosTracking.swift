@@ -15,6 +15,8 @@ struct EstadoTracking: Codable, Equatable {
     var currentDistance: Double = 0
     var currentSpeed: Double = 0
     var lastUpdate: Double? = nil
+    /// Tras una pausa, lo que se movió el teléfono hasta el siguiente punto no cuenta (igual que en el servidor).
+    var resumed: Bool? = nil
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -31,11 +33,21 @@ struct EstadoTracking: Codable, Equatable {
         currentDistance = try c.decodeIfPresent(Double.self, forKey: .currentDistance) ?? 0
         currentSpeed = try c.decodeIfPresent(Double.self, forKey: .currentSpeed) ?? 0
         lastUpdate = try c.decodeIfPresent(Double.self, forKey: .lastUpdate)
+        resumed = try c.decodeIfPresent(Bool.self, forKey: .resumed)
     }
 
     var fechaInicio: Date? { startTime.map(FechasAPI.fecha(ms:)) }
     /// Tracking activo y sin pausar.
     var registrando: Bool { isTracking && !isPaused }
+
+    /// Agrega el punto a la ruta si es un avance real.
+    mutating func avanzar(_ punto: PuntoGPS) -> Bool {
+        guard let ultimo = routePoints.last, RutaViaje.esAvance(desde: ultimo, hasta: punto) else { return false }
+        routePoints.append(punto)
+        if resumed != true { currentDistance += Distancias.millas(ultimo, punto) }
+        resumed = false
+        return true
+    }
 }
 
 /// Preferencias de tracking (`TrackingSettings`).

@@ -78,38 +78,18 @@ enum FormatoHistorial {
         return decimales.string(from: NSNumber(value: valor)) ?? fijo(valor, digitos)
     }
 
-    /// `calculateTripDeduction` del historial: "8.36 USD"; nil sin importe ("Sin tarifa").
-    static func deduccionFila(_ viaje: Viaje) -> String? {
-        guard let importe = viaje.estimatedAmount else { return nil }
-        return "\(fijo(importe)) \(viaje.currency ?? "")".trimmingCharacters(in: .whitespaces)
-    }
-
-    /// Píldora del detalle: "6.36 USD" o "Sin tarifa".
-    static func deduccionDetalle(_ viaje: Viaje) -> String {
-        guard let importe = viaje.estimatedAmount else { return sinTarifa }
-        return "\(numero(importe)) \(viaje.currency ?? "")".trimmingCharacters(in: .whitespaces)
-    }
-
-    /// Total del período: "$33.10" o "Sin estimación".
-    static func deduccionTotal(_ total: Double?) -> String {
-        total.map { "$" + fijo($0) } ?? sinEstimacion
-    }
-
-    static let sinTarifa = "Sin tarifa"
-    static let sinEstimacion = "Sin estimación"
     static let esperaSincronizacion = "Espera a que el recorrido se sincronice."
 
     /// Texto que comparte `shareTrip` del detalle, tal cual.
     static func textoParaCompartir(_ viaje: Viaje) -> String {
-        let deduccion = viaje.estimatedAmount.map { "\(fijo($0)) \(viaje.currency ?? "")" } ?? Deducciones.sinTarifa
-        return """
+        """
         📍 TaxOffix - Resumen de Viaje
 
         📅 Fecha: \(fechaLarga(viaje.startTime))
         🚗 Distancia: \(fijo(viaje.distanceMiles)) millas
         ⏱️ Duración: \(duracionCorta(viaje.durationSeconds))
         🏷️ Propósito: \(viaje.purpose.etiqueta)
-        💰 Deducción estimada: \(deduccion)
+        💰 Deducción estimada: \(Deducciones.texto(viaje))
 
         Registrado con TaxOffix
         """

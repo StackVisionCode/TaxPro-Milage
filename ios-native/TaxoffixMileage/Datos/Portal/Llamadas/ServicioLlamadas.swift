@@ -69,6 +69,8 @@ protocol ServicioLlamadas: AnyObject, Observable {
     func terminar(idLlamada: String) async throws
     /// Deja de mostrar la llamada entrante en este iPhone sin rechazarla (sigue sonando en el portal web).
     func silenciarEntrante()
+    /// Muestra una llamada que suena y llegó por push, sin el evento del socket.
+    func presentar(_ llamada: LlamadaHistorial)
 }
 
 extension ServicioLlamadas {
@@ -252,6 +254,14 @@ final class ServicioLlamadasAPI: ServicioLlamadas {
         entrante = nil
     }
 
+    func presentar(_ llamada: LlamadaHistorial) {
+        guard llamada.status == "Ringing", llamada.entrante,
+              let quien = llamada.callerUserId ?? llamada.counterpart?.userId else { return }
+        recibir(LlamadaEntrante(callId: llamada.id, kind: llamada.kind, callerUserId: quien,
+                                callerDisplayName: llamada.counterpart?.displayName, callerAvatarFileId: nil,
+                                conversationId: llamada.conversationId, ringingAtUtc: llamada.ringingAtUtc))
+    }
+
     // MARK: Tiempo real
 
     private func escuchar() {
@@ -295,7 +305,8 @@ final class ServicioLlamadasAPI: ServicioLlamadas {
     private func trasReconectar() async {
         if let actual = entrante {
             let vigente = try? await llamada(id: actual.callId)
-            if entrante?.callId == actual.callId, vigente?.status != "Ringing" { entrante = nil }
+            // Sin respuesta del servidor no se sabe: sigue sonando
+            if entrante?.callId == actual.callId, let vigente, vigente.status != "Ringing" { entrante = nil }
         }
         await refrescarPerdidas()
     }

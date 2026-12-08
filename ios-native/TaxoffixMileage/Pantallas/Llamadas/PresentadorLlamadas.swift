@@ -11,7 +11,7 @@ import UIKit
 /// - "Rechazar" manda `call.reject`; "Aceptar" contesta con el `ProveedorMedios` (pide el micrófono si hace falta).
 /// - Una llamada saliente (desde Llamadas, el chat o Inicio) se ve aquí en cuanto empieza a sonar.
 /// - Si la oficina cuelga o la llamada deja de sonar, la pantalla se retira sola (`call.state_changed`).
-/// - Solo funciona con la app abierta: sonar con la app cerrada necesita PushKit + CallKit y push VoIP del servidor.
+/// - Con la app cerrada o el iPhone bloqueado suena la pantalla de llamadas de iOS (`TimbreLlamadas`).
 ///
 /// Va en una ventana propia y no en un `fullScreenCover`: SwiftUI no presenta una pantalla completa mientras
 /// haya otra presentación abierta, y una llamada no puede esperar a que la persona cierre una hoja.
@@ -95,7 +95,9 @@ private struct CapaLlamadas: View {
 
     private var cliente: PerfilCliente? { dependencias.autenticacion.cliente }
     /// Suena el timbre: hay una llamada entrante sin contestar.
-    private var sonando: Bool { dependencias.llamadas.entrante != nil && proveedor?.enLlamada != true }
+    private var sonando: Bool { dependencias.llamadas.entrante != nil && proveedor?.enLlamada != true && !suenaEniOS }
+    /// Ya suena el timbre de iOS: el de la app no se encima.
+    private var suenaEniOS: Bool { dependencias.timbre?.idSonando != nil || dependencias.timbre?.contestando == true }
 
     var body: some View {
         let servicio = dependencias.llamadas

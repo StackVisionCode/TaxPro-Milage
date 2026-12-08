@@ -1,4 +1,4 @@
-import { GpsPoint, Trip, TripPurpose, TripStatus } from './interfaces';
+import { GpsPoint, Trip, TripDeduction, TripPurpose, TripStatus } from './interfaces';
 export interface MobileTrip {
   id: string;
   clientTripId: string;
@@ -24,6 +24,8 @@ export interface MobileTrip {
   createdAt: string;
   updatedAt: string;
   replayed: boolean;
+  deduction?: TripDeduction;
+  routeIncomplete?: boolean;
 }
 export interface MobilePoint {
   sequence: number;
@@ -47,6 +49,7 @@ export interface PointPage {
   nextAfter: number;
   hasMore: boolean;
 }
+/** Tasa del IRS vigente para un propósito. */
 export interface MileageConfiguration {
   date: string;
   purpose: TripPurpose;
@@ -72,6 +75,8 @@ export interface MobileStatistics {
   milesByPurpose: { purpose: TripPurpose; miles: number }[];
   estimatedAmounts: { currency: string; amount: number }[];
   tripsWithoutRate: number;
+  deductionThisMonth: number;
+  deductionThisYear: number;
   timeZone: string;
 }
 export function gpsPoint(p: MobilePoint): GpsPoint {

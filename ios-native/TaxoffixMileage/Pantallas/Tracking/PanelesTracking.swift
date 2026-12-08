@@ -263,8 +263,8 @@ private struct PildoraPropositoTracking: View {
 struct FranjaRecorridoTracking: View {
     let estado: EstadoTracking
     let subtitulo: String
-    /// Texto de la deducción en vivo; nil mientras no se conoce la tarifa.
-    let deduccion: String?
+    /// Importe estimado en vivo o el motivo por el que aún no lo hay.
+    let deduccion: String
     let hayTarifa: Bool
 
     private var proposito: PropositoViaje { estado.purpose ?? .personal }
@@ -288,23 +288,21 @@ struct FranjaRecorridoTracking: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            if let deduccion {
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(hayTarifa ? deduccion : "Sin tarifa")
-                        .font(.inter(hayTarifa ? 18 : 13, .negrita, relativa: .headline))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                    if hayTarifa {
-                        Text("deducción")
-                            .font(.inter(11, .medio, relativa: .caption2))
-                            .foregroundStyle(Color.white.opacity(0.82))
-                    }
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(deduccion)
+                    .font(.inter(hayTarifa ? 18 : 13, .negrita, relativa: .headline))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                if hayTarifa {
+                    Text("estimado")
+                        .font(.inter(11, .medio, relativa: .caption2))
+                        .foregroundStyle(Color.white.opacity(0.82))
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(hayTarifa ? "Deducción estimada" : "Deducción")
-                .accessibilityValue(deduccion)
-                .accessibilityAddTraits(.updatesFrequently)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(hayTarifa ? "Deducción estimada" : "Deducción")
+            .accessibilityValue(deduccion)
+            .accessibilityAddTraits(.updatesFrequently)
         }
         .padding(14)
         .frame(maxWidth: .infinity)

@@ -369,6 +369,12 @@ final class TiempoReal {
         }
     }
 
+    /// Un push despertó la app: tras estar suspendida, el socket parece abierto pero ya no sirve.
+    func despertar() {
+        guard sesion.tokenAcceso != nil else { return }
+        if UIApplication.shared.applicationState == .background { reabrir() } else { alVolverAPrimerPlano() }
+    }
+
     private func alVolverAPrimerPlano() {
         guard sesion.tokenAcceso != nil, !detenido || tarea == nil else { return }
         // Tras estar suspendida la app el socket suele estar muerto sin haberse enterado

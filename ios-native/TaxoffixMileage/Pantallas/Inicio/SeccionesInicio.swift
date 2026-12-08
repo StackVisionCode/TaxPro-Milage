@@ -376,8 +376,7 @@ struct FilaViajeInicio: View {
 
     private var nota: String? {
         if viaje.pendiente { return "Pendiente" }
-        guard let importe = viaje.estimatedAmount, viaje.currency == nil || viaje.currency == Entorno.App.moneda else { return nil }
-        return FormatoInicio.moneda(importe)
+        return Deducciones.importe(viaje).map(FormatoInicio.moneda)
     }
 
     var body: some View {

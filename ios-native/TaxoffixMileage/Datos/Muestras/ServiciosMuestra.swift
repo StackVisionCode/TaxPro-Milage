@@ -181,11 +181,6 @@ final class ServicioViajesMuestra: ServicioViajes {
 
     func millajeUltimosSieteDias() async throws -> [MillajeDiario] { DatosMuestra.millajeDiario(todos) }
 
-    func estimadoDelMes() async throws -> Double? {
-        let inicio = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
-        return Deducciones.total(todos.filter { $0.startTime >= inicio })
-    }
-
     func sincronizarPendientes() async throws {}
 
     func limpiarCache() {

@@ -66,7 +66,7 @@ struct PantallaPerfil: View {
         var texto: String {
             switch self {
             case .cargando: return "Cargando…"
-            case .sinTarifa: return "Sin tarifa configurada"
+            case .sinTarifa: return "No disponible"
             case .valor(let texto): return texto
             }
         }
@@ -95,7 +95,7 @@ struct PantallaPerfil: View {
                 seccionVehiculos
                 seccionTracking
                 ListaTarjeta {
-                    FilaAjuste("Tarifa IRS", simbolo: "speedometer", valor: tarifa.texto)
+                    FilaAjuste("Tasa del IRS (negocios)", simbolo: "speedometer", valor: tarifa.texto)
                     FilaAjuste("Versión", simbolo: "info.circle", valor: InfoAppPerfil.version)
                 }
                 BotonPrimario("Cerrar sesión", simbolo: "rectangle.portrait.and.arrow.right",
@@ -393,14 +393,12 @@ struct PantallaPerfil: View {
     }
 
     private func cargarTarifa() async {
-        guard let configuracion = try? await dependencias.viajes.configuracionIRS(),
+        guard let configuracion = try? await dependencias.viajes.configuracionMillaje(),
               let valor = configuracion.mileageRate else {
             if tarifa == .cargando || !Task.isCancelled { tarifa = .sinTarifa }
             return
         }
-        let moneda = configuracion.currency ?? Entorno.App.moneda
-        let importe = valor.formatted(.currency(code: moneda).precision(.fractionLength(2...3)).locale(Locale(identifier: "es_US")))
-        tarifa = .valor("\(importe)/milla")
+        tarifa = .valor("\(Deducciones.textoTasa(valor))/milla")
     }
 
     // MARK: Fotos

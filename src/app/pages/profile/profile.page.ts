@@ -1,4 +1,5 @@
 import { TripService } from '../../services/trip.service';
+import { formatRate } from '../../services/trip-deduction';
 import { VehicleInput } from '../../models/interfaces';
 /**
  * TaxOffix - Página de Perfil MEJORADA
@@ -164,8 +165,7 @@ export class ProfilePage implements OnInit {
   biometricAvailable: boolean = false;
   biometricType: string = 'huella digital';
 
-  mileageRate: number|null = null;
-  mileageCurrency: string|null = null;
+  mileageRateText = '—';
   private tripsApi=inject(TripService);
   appVersion = environment.app.version;
 
@@ -195,7 +195,7 @@ export class ProfilePage implements OnInit {
   }
 
   async ngOnInit() {
-    this.tripsApi.getMileageConfiguration().subscribe({next:c=>{this.mileageRate=c.mileageRate;this.mileageCurrency=c.currency;},error:()=>{this.mileageRate=null;}});
+    this.tripsApi.getMileageConfiguration().subscribe({next:c=>{this.mileageRateText=c.mileageRate==null?'No publicada':`${formatRate(c.mileageRate)}/milla`;},error:()=>{this.mileageRateText='—';}});
     await this.loadUserData();
     await this.loadBiometricAvailability();
     await this.loadSettings();

@@ -1,0 +1,15 @@
+<!-- Símbolo de TaxOffix, con los mismos trazos de taxoffix-logo.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="34dp"
+    android:viewportWidth="324"
+    android:viewportHeight="144">
+    <group
+        android:translateX="-38"
+        android:translateY="-38">
+        <path android:pathData="M74,62c-34,20 -34,76 0,96" android:strokeColor="#057BC1" android:strokeWidth="28" android:strokeLineJoin="round" />
+        <path android:pathData="M326,62c34,20 34,76 0,96" android:strokeColor="#057BC1" android:strokeWidth="28" android:strokeLineJoin="round" />
+        <path android:pathData="M74,62c36,-20 96,4 126,48 30,44 90,68 126,48" android:strokeColor="#083645" android:strokeWidth="28" android:strokeLineJoin="round" />
+        <path android:pathData="M74,158c36,20 96,-4 126,-48 30,-44 90,-68 126,-48" android:strokeColor="#4DD8FF" android:strokeWidth="28" android:strokeLineJoin="round" />
+    </group>
+</vector>

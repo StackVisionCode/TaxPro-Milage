@@ -107,9 +107,10 @@ describe('TripService Mobile contract', () => {
     expect(result?.route.length).toBe(2);
     expect(result?.startLocation.latitude).toBe(40);
   });
-  it('does not fabricate an estimate when a rate is missing or currencies differ', () => {
+  it('adds only dollar deductions and keeps the count of trips without a rate', () => {
     service.getStatistics().subscribe((s) => {
-      expect(s.totalDeductionAmount).toBeNull();
+      expect(s.totalDeductionAmount).toBe(1);
+      expect(s.tripsWithoutRate).toBe(3);
       expect(s.milesByPurpose.business).toBe(2);
     });
     http
@@ -120,7 +121,7 @@ describe('TripService Mobile contract', () => {
           { currency: 'USD', amount: 1 },
           { currency: 'EUR', amount: 2 },
         ],
-        tripsWithoutRate: 0,
+        tripsWithoutRate: 3,
       });
   });
   it('uses direct configuration and daily DTOs with no client owners', () => {

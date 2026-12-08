@@ -150,6 +150,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
 
     func restaurarSesion() async {
         guard estado == .comprobando else { return }
+        sesion.releerSiFalta()
         if sesion.tokenVigente {
             estado = .conSesion
             // El perfil llega en segundo plano; sin conexión la app igual abre con lo guardado

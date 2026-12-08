@@ -1,4 +1,5 @@
 import { MobileTripSyncService } from './mobile-trip-sync.service';
+import { MobileTrackingPlatform } from './mobile-tracking-platform.service';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -11,10 +12,16 @@ import { HttpEventType } from '@angular/common/http';
 describe('TrackingApiService vehicle contract', () => {
   let service: TrackingApiService;
   let http: HttpTestingController;
+  let store: Map<string, string>;
   const url = `${environment.apiUrl}/mobile/vehicles`;
   const vehicle: Vehicle = { id: 'vehicle-1', plate: 'ABC', currentMileage: 0, isDefault: true, updatedAt: '2026-11-18T00:00:00Z' };
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [{provide:MobileTripSyncService,useValue:{}},provideHttpClient(), provideHttpClientTesting(), { provide: CustomerTokenService, useValue: {} }] });
+    store = new Map();
+    const platform = {
+      read: async (key: string) => store.get(key) ?? null,
+      write: async (key: string, value: string) => void store.set(key, value),
+    };
+    TestBed.configureTestingModule({ providers: [{provide:MobileTripSyncService,useValue:{scope:()=>'office:customer:user'}},{provide:MobileTrackingPlatform,useValue:platform},provideHttpClient(), provideHttpClientTesting(), { provide: CustomerTokenService, useValue: {} }] });
     service = TestBed.inject(TrackingApiService);
     http = TestBed.inject(HttpTestingController);
   });
@@ -35,6 +42,23 @@ describe('TrackingApiService vehicle contract', () => {
   it('returns null for an empty list', () => {
     service.getProfileVehicle().subscribe(result => expect(result).toBeNull());
     http.expectOne(`${url}?page=1&size=100`).flush({ items: [], page: 1, hasMore: false });
+  });
+  it('starts a trip without signal with the last vehicle used', async () => {
+    const online = service.vehicleForTrip();
+    http.expectOne(`${url}?page=1&size=100`).flush({ items: [vehicle], page: 1, hasMore: false });
+    expect(await online).toBe('vehicle-1');
+    const offline = service.vehicleForTrip();
+    http.expectOne(`${url}?page=1&size=100`).error(new ProgressEvent('error'));
+    expect(await offline).toBe('vehicle-1');
+  });
+  it('does not guess the vehicle when the server rejects the request or none was used before', async () => {
+    const unknown = service.vehicleForTrip();
+    http.expectOne(`${url}?page=1&size=100`).error(new ProgressEvent('error'));
+    await expectAsync(unknown).toBeRejected();
+    store.set('mobile_vehicle_v1:office:customer:user', 'vehicle-1');
+    const rejected = service.vehicleForTrip();
+    http.expectOne(`${url}?page=1&size=100`).flush(null, { status: 403, statusText: 'Forbidden' });
+    await expectAsync(rejected).toBeRejected();
   });
   it('updates and deletes using the vehicle resource route', () => {
     service.updateVehicle('vehicle-1', vehicle).subscribe();
