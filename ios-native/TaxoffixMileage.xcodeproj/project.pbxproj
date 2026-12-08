@@ -168,6 +168,7 @@
 		E2FCA4CBDCD4C5B22AAAED38 /* ServicioSolicitudes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E12AEB60B5DDEA738C661AE /* ServicioSolicitudes.swift */; };
 		E32CB065CF35EE6EBD578CB9 /* AccesoComunicaciones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250E199B5EC7FC01A54C3874 /* AccesoComunicaciones.swift */; };
 		E4F16BA5E9B4CAC8A10C0B6E /* LienzoAcceso.swift in Sources */ = {isa = PBXBuildFile; fileRef = A770E8DBAE47EB9F33BFD1A8 /* LienzoAcceso.swift */; };
+		E8C487B10ADC1271481EC6B9 /* TimbreLlamadas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B27700027C0CD9AAA2E08E6 /* TimbreLlamadas.swift */; };
 		E973F3343B97F957BB247C6E /* MapaTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC80C02E412FB3638B7E9BD /* MapaTracking.swift */; };
 		EF0B20FE684531138E37D5CC /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CAC1D67D03B8AD0562DE0C0D /* Inter-Regular.ttf */; };
 		EFBE91ABB7D2CD8164164D74 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D7C51E7C370F36E899CE266 /* Inter-SemiBold.ttf */; };
@@ -283,6 +284,7 @@
 		67448CEF1A78D7DB915375D8 /* FechasCalendario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FechasCalendario.swift; sourceTree = "<group>"; };
 		68B216D9C0C40A418EDF5265 /* ServicioSolicitudesMuestra.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicioSolicitudesMuestra.swift; sourceTree = "<group>"; };
 		6A8B21FA81B7888FB9F2FEDC /* AccesoArchivosPortal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccesoArchivosPortal.swift; sourceTree = "<group>"; };
+		6D21C3C792FD737FA1442EB6 /* TaxoffixMileage.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TaxoffixMileage.entitlements; sourceTree = "<group>"; };
 		6F66E3F3B8781ECC3FA9F215 /* DatosMuestra.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatosMuestra.swift; sourceTree = "<group>"; };
 		6FA2CDB41530E6B76E602F33 /* Colores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Colores.swift; sourceTree = "<group>"; };
 		7016A04E975E03C9C899BCBF /* FotosVehiculo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FotosVehiculo.swift; sourceTree = "<group>"; };
@@ -301,6 +303,7 @@
 		8892C9D8FADA98C900450526 /* ReproductorNotaDeVoz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReproductorNotaDeVoz.swift; sourceTree = "<group>"; };
 		88F12E9BF36F384AE1C5EA74 /* PantallaTicketSoporte.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PantallaTicketSoporte.swift; sourceTree = "<group>"; };
 		894C54D1030C42578BF9BD1A /* VistaVideoWebRTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VistaVideoWebRTC.swift; sourceTree = "<group>"; };
+		8B27700027C0CD9AAA2E08E6 /* TimbreLlamadas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimbreLlamadas.swift; sourceTree = "<group>"; };
 		8B539BF3E9BF3384D0C8114F /* SesionCliente.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SesionCliente.swift; sourceTree = "<group>"; };
 		8C658EA71967E2BC5BFC0A4B /* EnlacePar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnlacePar.swift; sourceTree = "<group>"; };
 		8D7C51E7C370F36E899CE266 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-SemiBold.ttf"; sourceTree = "<group>"; };
@@ -766,6 +769,7 @@
 			isa = PBXGroup;
 			children = (
 				A87C58AB54FCDC5051068512 /* Info.plist */,
+				6D21C3C792FD737FA1442EB6 /* TaxoffixMileage.entitlements */,
 				BDF34A076CB469A028A887B1 /* App */,
 				B5BF7515E30A1C8A0F6D6A01 /* Datos */,
 				4CA08DAE56FEDEE318DBD300 /* Diseno */,
@@ -891,6 +895,7 @@
 				DF920557F3B4827BBCE3DB8E /* ProveedorMedios.swift */,
 				C05C6AA277724D7003678ABC /* ServicioLlamadas.swift */,
 				4977990B2B41E8FD775394C2 /* ServicioLlamadasMuestra.swift */,
+				8B27700027C0CD9AAA2E08E6 /* TimbreLlamadas.swift */,
 			);
 			path = Llamadas;
 			sourceTree = "<group>";
@@ -1207,6 +1212,7 @@
 				05AAB0895F1C2F111476EB45 /* Tarjetas.swift in Sources */,
 				5AEFB0D0824B667E3E8BE829 /* TaxoffixMileageApp.swift in Sources */,
 				F1083592A0604766E27DC5D6 /* TiempoReal.swift in Sources */,
+				E8C487B10ADC1271481EC6B9 /* TimbreLlamadas.swift in Sources */,
 				D5DAD09278AEF62B39676AF9 /* Tipografia.swift in Sources */,
 				05194F6CBDFB89F9B1B0986A /* Vidrio.swift in Sources */,
 				349E2C0ED227C4B31FC55CF0 /* VistaSalaReunion.swift in Sources */,
@@ -1377,6 +1383,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TaxoffixMileage/TaxoffixMileage.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_PREVIEWS = YES;
@@ -1416,6 +1423,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TaxoffixMileage/TaxoffixMileage.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_PREVIEWS = YES;
