@@ -8,6 +8,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { TripService } from '../../services/trip.service';
 import { tripRecorder } from '../../services/trip-recorder';
 import { liveDeductionText } from '../../services/trip-deduction';
+import { TRIP_PURPOSES } from '../../services/trip-purposes';
 /**
  * ============================================================
  * TRACKING PAGE - Página Principal de Seguimiento GPS
@@ -90,6 +91,7 @@ import { environment } from '../../../environments/environment';
 import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 
 const LOCATION_NOTICE_KEY = 'location_notice_accepted';
+const BATTERY_NOTICE_KEY = 'trip_battery_notice';
 
 @Component({
   selector: 'app-tracking',
@@ -119,6 +121,10 @@ export class TrackingPage implements OnInit, OnDestroy {
 
   // Propósito seleccionado
   selectedPurpose = signal<TripPurpose | null>(null);
+  readonly purposes = TRIP_PURPOSES;
+  readonly purposeHint = computed(
+    () => TRIP_PURPOSES.find((purpose) => purpose.value === this.selectedPurpose())?.hint ?? 'Elige uno para empezar'
+  );
 
   // Estados de UI
   isStartingTracking = signal(false);
@@ -265,27 +271,13 @@ export class TrackingPage implements OnInit, OnDestroy {
     const alert = await this.alertController.create({
       header: 'Selecciona el Propósito',
       message: '¿Cuál es el propósito de este viaje?',
-      inputs: [
-        {
-          name: 'purpose',
-          type: 'radio',
-          label: 'Negocios',
-          value: 'business',
-          checked: true,
-        },
-        {
-          name: 'purpose',
-          type: 'radio',
-          label: 'Médico',
-          value: 'medical',
-        },
-        {
-          name: 'purpose',
-          type: 'radio',
-          label: 'Mudanza',
-          value: 'moving',
-        },
-      ],
+      inputs: TRIP_PURPOSES.map(({ value, label }) => ({
+        name: 'purpose',
+        type: 'radio' as const,
+        label,
+        value,
+        checked: value === 'business',
+      })),
       buttons: [
         {
           text: 'Cancelar',
@@ -596,6 +588,7 @@ export class TrackingPage implements OnInit, OnDestroy {
       this.irsRate = await this.rateToStart(purpose);
       await this.gpsTrackingService.startTracking(purpose);
       this.showNotification('¡Tracking iniciado! Buen viaje 🚗', 'success');
+      void this.suggestUnrestrictedBattery();
 
       // Limpiar marcadores anteriores
       if (this.startMarker) {
@@ -771,6 +764,24 @@ export class TrackingPage implements OnInit, OnDestroy {
     if ((await alert.onDidDismiss()).role !== 'confirm') return false;
     await Preferences.set({ key: LOCATION_NOTICE_KEY, value: '1' });
     return true;
+  }
+
+  /** Una sola vez y con el viaje ya grabando: hay teléfonos que cierran la app para ahorrar batería. */
+  private async suggestUnrestrictedBattery(): Promise<void> {
+    if (!tripRecorder.available() || (await Preferences.get({ key: BATTERY_NOTICE_KEY })).value) return;
+    if ((await tripRecorder.status()).sinRestricciones) return;
+    await Preferences.set({ key: BATTERY_NOTICE_KEY, value: '1' });
+    const alert = await this.alertController.create({
+      header: 'Evita que se corte tu recorrido',
+      message:
+        'Algunos teléfonos cierran las apps con la pantalla apagada. Quita a TaxOffix del ahorro de batería para registrar el viaje completo.',
+      cssClass: 'taxpro-alert',
+      buttons: [
+        { text: 'Ahora no', role: 'cancel' },
+        { text: 'Abrir ajustes', handler: () => void tripRecorder.openBatterySettings().catch(() => undefined) },
+      ],
+    });
+    await alert.present();
   }
 
   /** Algunos teléfonos cierran la app para ahorrar batería aunque esté grabando. */

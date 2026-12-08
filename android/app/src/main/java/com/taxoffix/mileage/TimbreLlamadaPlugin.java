@@ -13,11 +13,13 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.lang.ref.WeakReference;
 
-/** Puente de la web con {@link Timbre}. Evento "respuesta": aceptar, rechazar, mostrar o terminada. */
+/** Puente de la web con {@link Timbre}. Evento "respuesta": aceptar, rechazar, mostrar o terminada. Evento "bloqueo". */
 @CapacitorPlugin(name = "TimbreLlamada")
 public class TimbreLlamadaPlugin extends Plugin {
 
     private static WeakReference<TimbreLlamadaPlugin> vivo = new WeakReference<>(null);
+    /** La última contestada: se puede cancelar mientras la app conecta. */
+    private static String contestada;
 
     @Override
     public void load() {
@@ -32,6 +34,41 @@ public class TimbreLlamadaPlugin extends Plugin {
         LlamadaEntrante sonando = Timbre.actual();
         if (call.getString("userId") == null && sonando != null) Timbre.parar(getContext(), sonando.id, Timbre.PERDIDA);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void oficina(PluginCall call) {
+        Timbre.guardarNombreOficina(getContext(), call.getString("nombre"));
+        call.resolve();
+    }
+
+    /** Teléfono bloqueado: la web ya muestra la llamada y se puede quitar la tapa. */
+    @PluginMethod
+    public void llamadaVisible(PluginCall call) {
+        enLaApp(MainActivity::llamadaVisible);
+        call.resolve();
+    }
+
+    /** Teléfono bloqueado: terminó la llamada y vuelve el bloqueo. */
+    @PluginMethod
+    public void soltarBloqueo(PluginCall call) {
+        String mensaje = call.getString("mensaje");
+        enLaApp((app) -> app.soltar(mensaje));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void desbloquear(PluginCall call) {
+        enLaApp((app) -> app.desbloquear(call::resolve, () -> call.reject("No se desbloqueó el teléfono")));
+    }
+
+    private interface Accion {
+        void en(MainActivity app);
+    }
+
+    private void enLaApp(Accion accion) {
+        MainActivity app = (MainActivity) getActivity();
+        app.runOnUiThread(() -> accion.en(app));
     }
 
     @PluginMethod
@@ -118,6 +155,21 @@ public class TimbreLlamadaPlugin extends Plugin {
         if (plugin != null) plugin.entregar(false);
     }
 
+    static void avisarBloqueo(boolean bloqueado) {
+        TimbreLlamadaPlugin plugin = vivo.get();
+        if (plugin != null) plugin.notifyListeners("bloqueo", new JSObject().put("activo", bloqueado), true);
+    }
+
+    static void recordarContestada(String callId) {
+        contestada = callId;
+    }
+
+    static void cancelarContestada() {
+        Timbre.descartarRespuesta();
+        TimbreLlamadaPlugin plugin = vivo.get();
+        if (plugin != null && contestada != null) plugin.avisar(contestada, false, Timbre.RECHAZAR);
+    }
+
     static void avisarFin(String callId) {
         TimbreLlamadaPlugin plugin = vivo.get();
         if (plugin != null) plugin.avisar(callId, false, "terminada");
@@ -130,6 +182,7 @@ public class TimbreLlamadaPlugin extends Plugin {
 
     private void avisar(String callId, boolean video, String accion) {
         // Retenido: con la app recién abierta, la web todavía no escucha
-        notifyListeners("respuesta", new JSObject().put("callId", callId).put("video", video).put("accion", accion), true);
+        JSObject datos = new JSObject().put("callId", callId).put("video", video).put("accion", accion);
+        notifyListeners("respuesta", datos.put("oficina", Timbre.nombreOficina(getContext())), true);
     }
 }

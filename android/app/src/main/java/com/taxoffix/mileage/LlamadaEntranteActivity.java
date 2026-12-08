@@ -3,6 +3,7 @@ package com.taxoffix.mileage;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
+import android.app.ActivityOptions;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
@@ -29,17 +30,21 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 /**
- * Llamada entrante con la app cerrada o el teléfono bloqueado. No muestra nombres: cualquiera puede ver esta pantalla.
- * Contestar pide desbloquear, porque la app enseña datos fiscales.
+ * Llamada entrante con la app cerrada o el teléfono bloqueado. Muestra la oficina, nunca a la persona: cualquiera puede
+ * ver esta pantalla. Se contesta sin desbloquear; {@link MainActivity} enseña entonces solo la llamada.
  */
 public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre.Oyente {
 
     static final String EXTRA_ID = "callId";
     private static final long DESPEDIDA_MS = 1400L;
+    private static final long RELEVO_MS = 6000L;
+    private static final int RECORRIDO_DP = 88;
 
     private final Handler principal = new Handler(Looper.getMainLooper());
     private String callId;
     private boolean contestando;
+    /** Contestada: esta pantalla se queda hasta que la app la tape, para que no asome el bloqueo. */
+    private boolean relevando;
     private TextView etiqueta;
     private TextView detalle;
     private TextView silenciar;
@@ -68,6 +73,8 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
             if (r - l != or - ol || b - t != ob - ot) v.post(() -> colocarInfinitos(r - l, b - t));
         });
 
+        deslizar(findViewById(R.id.rechazar));
+        deslizar(findViewById(R.id.aceptar));
         findViewById(R.id.rechazar).setOnClickListener(v -> rechazar(v));
         findViewById(R.id.aceptar).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -96,6 +103,8 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
         principal.removeCallbacksAndMessages(null);
         callId = llamada.id;
         contestando = false;
+        relevando = false;
+        ((TextView) findViewById(R.id.nombre)).setText(Timbre.nombreOficina(this));
         ImageButton aceptar = findViewById(R.id.aceptar);
         aceptar.setImageResource(llamada.video ? R.drawable.ic_videollamada : R.drawable.ic_llamada);
         aceptar.setContentDescription(llamada.video ? "Contestar con video" : "Contestar");
@@ -106,6 +115,7 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
     private void mostrarSonando(boolean video) {
         etiqueta.setText(video ? "Videollamada entrante" : "Llamada entrante");
         detalle.setText("TaxOffix");
+        findViewById(R.id.aceptar).setTranslationY(0f);
         mostrarControles(true);
         pintarSilenciar();
         if (conAnimaciones()) {
@@ -121,8 +131,11 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
         contestando = true;
         Timbre.silenciar(this);
         KeyguardManager bloqueo = getSystemService(KeyguardManager.class);
-        if (!bloqueo.isKeyguardLocked() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            abrirLlamada();
+        LlamadaEntrante llamada = Timbre.actual();
+        boolean sinDesbloquear =
+            bloqueo.isKeyguardLocked() && llamada != null && MainActivity.puedeSinDesbloquear(this, llamada.video);
+        if (sinDesbloquear || !bloqueo.isKeyguardLocked() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            abrirLlamada(sinDesbloquear);
             return;
         }
         detalle.setText("Desbloquea el teléfono para contestar");
@@ -131,7 +144,7 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
             new KeyguardManager.KeyguardDismissCallback() {
                 @Override
                 public void onDismissSucceeded() {
-                    abrirLlamada();
+                    abrirLlamada(false);
                 }
 
                 @Override
@@ -153,16 +166,52 @@ public class LlamadaEntranteActivity extends AppCompatActivity implements Timbre
         if (llamada != null && llamada.id.equals(callId)) mostrarSonando(llamada.video);
     }
 
-    private void abrirLlamada() {
+    private void abrirLlamada(boolean sobreBloqueo) {
         Timbre.dejarDeEscuchar(this);
         if (!Timbre.responder(this, callId, Timbre.ACEPTAR)) {
             despedir("La llamada ya terminó");
             return;
         }
+        TimbreLlamadaPlugin.recordarContestada(callId);
+        if (sobreBloqueo) MainActivity.contestarSobreBloqueo();
         Intent app = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // Antes de Android 8 el desbloqueo lo pide el sistema al salir de esta pantalla
-        startActivity(app);
-        finish();
+        startActivity(app, sobreBloqueo ? ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle() : null);
+        if (!sobreBloqueo) {
+            finish();
+            return;
+        }
+        overridePendingTransition(0, 0);
+        relevando = true;
+        ondas.parar();
+        if (invitacion != null) invitacion.cancel();
+        mostrarControles(false);
+        etiqueta.setText("");
+        detalle.setText("Conectando…");
+        principal.postDelayed(this::finish, RELEVO_MS);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (relevando) finish();
+    }
+
+    private void deslizar(View boton) {
+        boton.setOnTouchListener(
+            new ArrastreLlamada(
+                dp(RECORRIDO_DP),
+                () -> {
+                    if (invitacion != null) invitacion.cancel();
+                    boton.setRotation(0f);
+                },
+                () -> {
+                    if (Timbre.actual() == null || contestando) return;
+                    detalle.setText("Desliza el botón hacia arriba");
+                    if (conAnimaciones()) invitar();
+                }
+            )
+        );
     }
 
     private void rechazar(View boton) {

@@ -172,20 +172,23 @@ $trk-bottom-clear: calc(62px + 46px + var(--ion-safe-area-bottom, 0px));
   color: var(--v2-muted);
 }
 
+/* Tres arriba y dos abajo, siempre a todo el ancho; con letra grande pasan de línea en vez de cortarse */
 .categories {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .category-btn {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 28%;
+  min-width: max-content;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  height: 92px;
-  padding: 14px;
+  gap: 8px;
+  min-height: 80px;
+  padding: 12px;
   border: 0;
   border-radius: 20px;
   background: var(--v2-bg);
@@ -208,6 +211,15 @@ $trk-bottom-clear: calc(62px + 46px + var(--ion-safe-area-bottom, 0px));
     background: var(--v2-primary);
     color: #fff;
   }
+}
+
+/* Los dos de abajo son más anchos: icono y texto en una línea para no tapar el mapa */
+.category-btn:nth-child(n + 4) {
+  flex-basis: 40%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 52px;
 }
 
 .category-icon {
@@ -392,7 +404,51 @@ $trk-bottom-clear: calc(62px + 46px + var(--ion-safe-area-bottom, 0px));
   min-width: 0;
 }
 
+/* Teléfonos bajos, en horizontal o con letra grande: la hoja se desplaza y el botón siempre se alcanza */
+.trk-sheet {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+@media (max-height: 600px) {
+  .category-btn {
+    min-height: 64px;
+    padding: 10px 12px;
+  }
+
+  .category-btn:nth-child(n + 4) {
+    min-height: 48px;
+  }
+}
+
+/* En horizontal: los cinco en una fila */
+@media (max-height: 480px) and (orientation: landscape) {
+  .category-btn,
+  .category-btn:nth-child(n + 4) {
+    flex: 1 1 15%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 48px;
+  }
+
+  .trk-sheet__head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+  }
+}
+
 @media (max-width: 359px) {
+  .category-btn {
+    padding-inline: 10px;
+  }
+
+  .category-label {
+    font-size: 13px;
+  }
+
   .trk-card__head {
     min-height: 0;
   }

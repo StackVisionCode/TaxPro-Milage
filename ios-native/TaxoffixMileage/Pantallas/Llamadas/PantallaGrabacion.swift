@@ -75,7 +75,6 @@ final class ReproductorGrabacion {
 /// `.cubreBarraPestanas()`.
 struct PantallaGrabacion: View {
     @Environment(Dependencias.self) private var dependencias
-    @Environment(\.openURL) private var abrirURL
 
     private let ruta: RutaGrabacion
 
@@ -90,6 +89,7 @@ struct PantallaGrabacion: View {
     @State private var reproductor = ReproductorGrabacion()
     @State private var renovaciones = 0
     @State private var descargando = false
+    @State private var descargada: ArchivoDescargadoPortal?
 
     private static let maximoRenovaciones = 2
     private static let margenVencimiento: TimeInterval = 15
@@ -118,6 +118,7 @@ struct PantallaGrabacion: View {
         .task { await cargar() }
         .onChange(of: reproductor.fallos) { _, _ in Task { await renovarTrasFallo() } }
         .onDisappear { reproductor.detener() }
+        .sheet(item: $descargada) { HojaCompartirArchivoPortal(url: $0.url) }
     }
 
     private var subtitulo: String {
@@ -304,7 +305,8 @@ struct PantallaGrabacion: View {
         }
     }
 
-    /// La URL firmada ya es de descarga (`attachment`): se abre en Safari. Si está por vencer se pide otra antes.
+    /// Se baja dentro de la app (en Safari se vería el enlace del servidor) y se ofrece guardarla. Si el enlace
+    /// está por vencer se pide otro antes.
     private func descargar() async {
         descargando = true
         defer { descargando = false }
@@ -319,7 +321,16 @@ struct PantallaGrabacion: View {
                 return
             }
         }
-        if let texto = enlace?.url, let url = URL(string: texto) { abrirURL(url) }
+        guard let texto = enlace?.url, let url = URL(string: texto) else { return }
+        let tipo = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
+        do {
+            descargada = ArchivoDescargadoPortal(
+                url: try await DescargadorArchivosPortal.descargar(url, nombre: "\(ruta.titulo).\(tipo)", clave: "grabacion"))
+        } catch is CancellationError {
+            return
+        } catch {
+            errorReproduccion = "No pudimos descargar esta grabación. Inténtalo de nuevo."
+        }
     }
 }
 

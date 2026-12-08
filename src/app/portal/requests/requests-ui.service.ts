@@ -1,8 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Browser } from '@capacitor/browser';
 import { ToastController } from '@ionic/angular';
 
+import { DocumentViewer } from '../../shared/document-viewer/document-viewer.service';
 import { DocumentRequest, RequestDocument } from './requests.model';
 import { RequestsService } from './requests.service';
 
@@ -12,6 +12,7 @@ export class RequestsUi {
   private toasts = inject(ToastController);
   private router = inject(Router);
   private service = inject(RequestsService);
+  private viewer = inject(DocumentViewer);
   private current: HTMLIonToastElement | null = null;
 
   /** Mensaje pasajero al pie de la pantalla (4 s; 5 s si es un error). */
@@ -27,21 +28,10 @@ export class RequestsUi {
     await toast.present();
   }
 
-  async openUrl(url: string): Promise<void> {
-    try {
-      await Browser.open({ url });
-    } catch {
-      window.open(url, '_blank', 'noopener');
-    }
-  }
-
-  /** Abre un archivo ya enviado con un enlace temporal de descarga. */
-  async openDocument(document: RequestDocument): Promise<void> {
-    try {
-      await this.openUrl(await this.service.downloadUrl(document.fileId));
-    } catch {
-      await this.toast('No pudimos abrir ese archivo.', true);
-    }
+  /** Abre dentro de la app un archivo ya enviado; desde ahí se puede descargar. */
+  async openDocument(document: Pick<RequestDocument, 'fileId' | 'displayName' | 'contentType'>): Promise<void> {
+    const url = () => this.service.downloadUrl(document.fileId);
+    await this.viewer.open({ name: document.displayName, contentType: document.contentType, viewUrl: url, downloadUrl: url });
   }
 
   /** La solicitud rechazada está cerrada: la conversación sigue en el chat con la oficina. */

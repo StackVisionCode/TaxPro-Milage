@@ -9,6 +9,7 @@ import {
   alertCircleOutline,
   playCircleOutline,
 } from 'ionicons/icons';
+import { DocumentFilesService } from '../shared/document-viewer/document-files.service';
 import { InfinityLoaderComponent } from '../shared/infinity-loader.component';
 import { CommunicationApiService } from './communication-api.service';
 import { RecordingDetail, TranscriptRow } from './communication.model';
@@ -212,6 +213,7 @@ const NOT_SHARED = 'Tu oficina no ha compartido esta grabación.';
 })
 export class RecordingViewComponent implements OnInit, OnDestroy {
   private api = inject(CommunicationApiService);
+  private files = inject(DocumentFilesService);
   readonly source = input.required<RecordingSource>();
   readonly closed = output<void>();
   @ViewChild('player') private player?: ElementRef<HTMLVideoElement>;
@@ -344,6 +346,12 @@ export class RecordingViewComponent implements OnInit, OnDestroy {
       this.playError.set(giveUp);
     }
   }
+  private fileName(url: string) {
+    const extension = /\.(mp4|webm|m4a|mp3|ogg)$/i.exec(new URL(url).pathname)?.[0].toLowerCase() ?? '.mp4';
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    return `Grabación ${day}${extension}`;
+  }
   async download() {
     this.downloading.set(true);
     try {
@@ -355,10 +363,9 @@ export class RecordingViewComponent implements OnInit, OnDestroy {
         link = (fresh.recordings?.find((r) => !!r.recordingId && r.recordingId === id) ?? fresh).playback;
       }
       if (!link?.url || !/^https?:/i.test(link.url)) throw new Error('sin enlace');
-      const { Browser } = await import('@capacitor/browser');
-      await Browser.open({ url: link.url });
+      await this.files.save(link.url, this.fileName(link.url));
     } catch {
-      this.playError.set('No pudimos cargar esta grabación. Inténtalo de nuevo.');
+      this.playError.set('No pudimos descargar esta grabación. Inténtalo de nuevo.');
     } finally {
       this.downloading.set(false);
     }

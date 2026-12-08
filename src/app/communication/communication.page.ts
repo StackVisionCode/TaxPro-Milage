@@ -44,6 +44,7 @@ import {
   videocam,
   videocamOutline,
 } from 'ionicons/icons';
+import { DocumentViewer } from '../shared/document-viewer/document-viewer.service';
 import { InfinityLoaderComponent } from '../shared/infinity-loader.component';
 import { CommunicationApiService } from './communication-api.service';
 import { CommunicationRealtimeService } from './communication-realtime.service';
@@ -148,6 +149,7 @@ export class CommunicationPage implements OnDestroy {
   readonly push = inject(MobilePushService);
   private tokens = inject(CustomerTokenService);
   private avatars = inject(AvatarService);
+  private viewer = inject(DocumentViewer);
   private route = inject(ActivatedRoute);
   private platform = inject(Platform);
   readonly sections = [
@@ -1849,8 +1851,8 @@ export class CommunicationPage implements OnDestroy {
     return size ? size + ' · ' + action : action;
   }
   /**
-   * Imagen, audio y video se descargan y se quedan en el chat (no se abre el navegador). Los demás
-   * documentos (PDF, Word…) no se pueden mostrar dentro de la app y se abren en el visor del sistema.
+   * Imagen, audio y video se descargan y se quedan en el chat. Los demás documentos (PDF, Word…) se
+   * abren en el visor de la app. Nunca sale al navegador.
    */
   async openAttachment(message: ChatMessage) {
     const fileId = message.attachmentFileId;
@@ -1874,8 +1876,12 @@ export class CommunicationPage implements OnDestroy {
       if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Este archivo ya no está disponible.');
       const kind = message.kind === 'System' ? 'file' : this.attachmentKind(fileId);
       if (kind === 'file') {
-        const { Browser } = await import('@capacitor/browser');
-        await Browser.open({ url: url.href });
+        await this.viewer.open({
+          name: this.attachmentName(fileId),
+          contentType: this.attachmentMeta()[fileId]?.contentType,
+          viewUrl: async () => url.href,
+          downloadUrl: async () => (await this.api.attachmentUrl(message.conversationId, fileId)).downloadUrl,
+        });
         return;
       }
       // Se guarda una copia local para que siga disponible aunque el enlace temporal caduque; si el

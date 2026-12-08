@@ -8,6 +8,7 @@ import { PeerConnectionFactory } from './media/peer-connection-factory';
 import { MeetingRtcService } from './meeting-rtc.service';
 import { MeetingSfuService } from './meeting-sfu.service';
 import { MediaPolicyDto } from './media/media-policy.model';
+import { incomingRing } from './incoming-ring';
 describe('Mobile call lifecycle', () => {
   let calls: MobileSessionService;
   let events: Map<string, Subject<unknown>>;
@@ -127,6 +128,49 @@ describe('Mobile call lifecycle', () => {
     event('call.incoming').next(incoming);
     await calls.onRingAnswer({ callId: 'call-a', video: true, accion: 'terminada' });
     expect(calls.session()).toBeNull();
+  });
+  it('cancels a call it was still connecting', async () => {
+    callDetail.and.returnValue(new Promise(() => undefined));
+    void calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'aceptar' });
+    expect(calls.answering()).toBeTrue();
+    await calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'rechazar' });
+    expect(calls.session()).toBeNull();
+    expect(command.calls.allArgs().map((args) => args[0])).toEqual(['call.reject']);
+  });
+  describe('with the phone locked', () => {
+    let shown: jasmine.Spy;
+    let release: jasmine.Spy;
+    beforeEach(() => {
+      shown = spyOn(incomingRing, 'callShown');
+      release = spyOn(incomingRing, 'releaseLock');
+      incomingRing.locked.set(true);
+      TestBed.tick();
+    });
+    afterEach(() => incomingRing.locked.set(false));
+    it('keeps the app covered until the call is on screen and locks again when it ends', async () => {
+      expect(shown).not.toHaveBeenCalled();
+      expect(release).not.toHaveBeenCalled();
+      event('call.incoming').next(incoming);
+      TestBed.tick();
+      await new Promise((done) => setTimeout(done, 100));
+      expect(shown).toHaveBeenCalledTimes(1);
+      calls.cleanup();
+      TestBed.tick();
+      expect(release).toHaveBeenCalledTimes(1);
+    });
+    it('does not lock the app when the person unlocks during the call', () => {
+      event('call.incoming').next(incoming);
+      TestBed.tick();
+      incomingRing.locked.set(false);
+      TestBed.tick();
+      expect(release).not.toHaveBeenCalled();
+      expect(calls.session()).not.toBeNull();
+    });
+    it('says why the call could not be answered', async () => {
+      callDetail.and.resolveTo({ ...ringing, status: 'Ended' });
+      await calls.onRingAnswer({ callId: 'call-a', video: false, accion: 'aceptar' });
+      expect(release).toHaveBeenCalledWith('La llamada ya terminó.');
+    });
   });
   it('does not hide a failed hangup as successful', async () => {
     event('call.incoming').next(incoming);

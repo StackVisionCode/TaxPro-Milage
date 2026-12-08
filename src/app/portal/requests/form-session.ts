@@ -984,18 +984,6 @@ export class FormSession {
 
   // ---------- Copia ----------
 
-  /** Enlace temporal a la copia en PDF del formulario completado. */
-  async copyLink(): Promise<string | null> {
-    const fileId = this.copyFileId();
-    if (!fileId) return null;
-    try {
-      return await this.service.downloadUrl(fileId);
-    } catch {
-      this.notify('No pudimos abrir tu copia.', true);
-      return null;
-    }
-  }
-
   // ---------- Textos ----------
 
   private componentById(id: string): FormComponent | null {

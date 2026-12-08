@@ -7,6 +7,7 @@ import { CommunicationRealtimeService } from './communication-realtime.service';
 import { MobileSessionService } from './mobile-session.service';
 import { MobilePushService } from './mobile-push.service';
 import { CustomerTokenService } from '../services/customer-token.service';
+import { DocumentViewer } from '../shared/document-viewer/document-viewer.service';
 
 describe('Chat composer', () => {
   let page: CommunicationPage;
@@ -18,6 +19,7 @@ describe('Chat composer', () => {
       {provide: MobileSessionService, useValue: {}},
       {provide: MobilePushService, useValue: {}},
       {provide: CustomerTokenService, useValue: {}},
+      {provide: DocumentViewer, useValue: {}},
     ]});
     page = TestBed.runInInjectionContext(() => new CommunicationPage());
   });

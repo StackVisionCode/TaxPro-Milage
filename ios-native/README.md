@@ -35,7 +35,7 @@ El proyecto de Xcode se genera con XcodeGen desde `project.yml`; `Info.plist` ta
 | `-uiDestinoMas <nombre>` | Abre la pestaña "Más" con esa sección encima: `solicitudes`, `documentos`, `finanzas`, `calendario`, `reuniones`, `llamadas`, `soporte`, `notificaciones`, `perfil`, `ajustes`. |
 | `-uiLlamadaEntrante YES` | Junto con `-uiPreviewData`: arranca con una videollamada entrante de ejemplo (la pantalla de llamada entrante sobre la app). |
 | `-uiPruebaWebRTC YES` | Solo Debug: autoprueba del enlace WebRTC sin servidor (dos conexiones dentro de la app; resultado en consola y en `tmp/prueba-webrtc.txt` del contenedor). Con `-uiPruebaWebRTCConAudio YES` además arranca micrófono y altavoz. |
-| `-uiAvisoPrueba <tipo>` | Solo Debug: pide el permiso de notificaciones y publica un aviso local de ejemplo 5 segundos después de entrar. `<tipo>`: `chat`, `aviso`, `llamada`, `conduccion` o `recorrido`. Para ver la tira, manda la app a segundo plano antes (con la app al frente el de `llamada` no se muestra). |
+| `-uiAvisoPrueba <tipo>` | Solo Debug: pide el permiso de notificaciones y publica un aviso local de ejemplo 5 segundos después de entrar. `<tipo>`: `chat`, `aviso`, `llamada`, `conduccion`, `parada` o `recorrido`. Para ver la tira, manda la app a segundo plano antes (con la app al frente el de `llamada` no se muestra). |
 | `-uiSinSesion` | Junto con `-uiPreviewData`: arranca en el login. Cualquier correo con clave de 6+ caracteres entra; un correo con `oficinas` pide elegir oficina (la segunda exige MFA, código `123456`), con `ocupada` simula sesión activa en otro equipo y con `error` falla. |
 
 ## Estructura
@@ -200,6 +200,7 @@ No cubre: reuniones con estrategia SFU (mediasoup; la antesala ofrece el portal 
 | Notificación del portal | evento `notification.received` | los suyos | Más → Notificaciones |
 | Llamada entrante | `ServicioLlamadas.entrante` | "Llamada entrante" / "Videollamada de tu oficina" o "Llamada de tu oficina" | Más → Llamadas |
 | Conducción sin recorrido en curso | `ServicioTracking.conduccionDetectada` | "¿Estás conduciendo?" / "Toca para registrar las millas de este viaje." | pestaña Tracking |
+| Vehículo detenido los minutos elegidos, con el recorrido abierto | `ServicioTracking.vehiculoDetenido` | "¿Ya llegaste?" / "Tu recorrido sigue abierto. Si vuelves a arrancar continúa; si no, se cierra solo." (se retira al arrancar o cerrar) | pestaña Tracking |
 | Recorrido cerrado por auto-stop | `ServicioTracking.ultimoViajeGuardado` + `ultimoCierreAutomatico` | "Recorrido guardado" / "12.4 mi · Negocios" | pestaña Historial |
 
 - El permiso se pide una vez, ya con sesión (nunca en el login; con `-uiPreviewData` no se pide solo). `avisos.permiso` es observable: `.noDeterminado`, `.concedido`, `.denegado`.

@@ -489,11 +489,6 @@ export function categoria(nombre: string): TipoArchivo {
   return 'otro';
 }
 
-/** Imágenes que el WebView de Android pinta sin ayuda (HEIC y BMP raros quedan fuera). */
-export function esImagenVisible(nombre: string): boolean {
-  return ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(extensionDe(nombre));
-}
-
 export function ordenar(archivos: Archivo[], orden: Orden): Archivo[] {
   const copia = [...archivos];
   switch (orden) {

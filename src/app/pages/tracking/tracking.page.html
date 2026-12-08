@@ -65,17 +65,17 @@
   <div class="trk-sheet v2-sheet fade-in-up">
     <div class="trk-sheet__head">
       <h2 class="trk-sheet__title">Propósito del viaje</h2>
-      <p class="trk-sheet__hint">Elige uno para empezar</p>
+      <p class="trk-sheet__hint" aria-live="polite">{{ purposeHint() }}</p>
     </div>
 
-    <div class="categories">
+    <div class="categories" role="group" aria-label="Propósito del viaje">
+      @for (purpose of purposes; track purpose.value) {
       <button
         type="button"
         class="category-btn"
-        [class.selected]="selectedPurpose() === 'business'"
-        [attr.aria-pressed]="selectedPurpose() === 'business'"
-        onclick=""
-        (click)="selectPurpose('business')"
+        [class.selected]="selectedPurpose() === purpose.value"
+        [attr.aria-pressed]="selectedPurpose() === purpose.value"
+        (click)="selectPurpose(purpose.value)"
       >
         <svg
           class="category-icon"
@@ -85,56 +85,11 @@
           stroke-width="2"
           aria-hidden="true"
         >
-          <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
-          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+          <path [attr.d]="purpose.icon" />
         </svg>
-        <span class="category-label">Negocios</span>
+        <span class="category-label">{{ purpose.label }}</span>
       </button>
-
-      <button
-        type="button"
-        class="category-btn"
-        [class.selected]="selectedPurpose() === 'medical'"
-        [attr.aria-pressed]="selectedPurpose() === 'medical'"
-        onclick=""
-        (click)="selectPurpose('medical')"
-      >
-        <svg
-          class="category-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"
-        >
-          <path
-            d="M11 2a2 2 0 0 0-2 2v5H4a2 2 0 0 0-2 2v2c0 1.1.9 2 2 2h5v5c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2v-5h5a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-5V4a2 2 0 0 0-2-2h-2z"
-          />
-        </svg>
-        <span class="category-label">Médico</span>
-      </button>
-
-      <button
-        type="button"
-        class="category-btn"
-        [class.selected]="selectedPurpose() === 'moving'"
-        [attr.aria-pressed]="selectedPurpose() === 'moving'"
-        onclick=""
-        (click)="selectPurpose('moving')"
-      >
-        <svg
-          class="category-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"
-        >
-          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          <polyline points="9 22 9 12 15 12 15 22" />
-        </svg>
-        <span class="category-label">Mudanza</span>
-      </button>
+      }
     </div>
 
     <button

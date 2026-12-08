@@ -357,9 +357,10 @@ final class ServicioViajesAPI: ServicioViajes {
 
     /// Cierra el recorrido en la cola y devuelve cómo mostrarlo: confirmado si el servidor ya respondió,
     /// pendiente (`syncState == .pendiente`, sin importe) si no. Lo usa `ServicioTracking`.
-    func finalizarTracking(_ estado: EstadoTracking) throws -> Viaje {
+    /// `en`: cuándo terminó el viaje.
+    func finalizarTracking(_ estado: EstadoTracking, en fin: Date) throws -> Viaje {
         let ambito = try cola.ambito()
-        try cola.registrar(estado, accion: .complete)
+        try cola.registrar(estado, accion: .complete, en: FechasAPI.ms(fin))
         guard sesion.ambitoActual == ambito else { throw ErrorApp.cuentaCambio("el guardado") }
         guard let idViaje = estado.tripId, let primero = estado.routePoints.first else {
             throw ErrorApp.mensaje("El recorrido necesita un vehículo y un punto inicial.")
@@ -371,7 +372,7 @@ final class ServicioViajesAPI: ServicioViajes {
         } else {
             let inicio = FechasAPI.fecha(ms: estado.startTime ?? primero.timestamp)
             viaje = Viaje(id: idViaje, clientTripId: idViaje, estimatedAmount: nil, syncState: .pendiente,
-                          vehicleId: estado.vehicleId, startTime: inicio, endTime: .now, status: .completado,
+                          vehicleId: estado.vehicleId, startTime: inicio, endTime: fin, status: .completado,
                           purpose: estado.purpose ?? .negocios, startLocation: primero, endLocation: estado.routePoints.last,
                           route: estado.routePoints, distanceMiles: estado.currentDistance,
                           distanceKm: estado.currentDistance * 1.609344, durationSeconds: Double(estado.elapsedTime),

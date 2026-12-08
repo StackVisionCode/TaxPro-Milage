@@ -65,7 +65,7 @@ final class AlmacenRecorrido extends SQLiteOpenHelper {
                 .query(
                     "puntos",
                     new String[] { "id", "hora", "latitud", "longitud", "precision", "velocidad", "altitud", "rumbo" },
-                    "viaje = ? AND id > ?",
+                    "viaje = ? AND id > ? AND id <= " + estado.getLong("corte", Long.MAX_VALUE),
                     filtro,
                     null,
                     null,
@@ -90,7 +90,24 @@ final class AlmacenRecorrido extends SQLiteOpenHelper {
     }
 
     void empezar(String viaje, int minutosParada) {
-        estado.edit().putString("viaje", viaje).putInt("minutosParada", minutosParada).putLong("termino", 0).commit();
+        // Pausado mientras esperaba: lo retenido fue después de llegar
+        long corte = estado.getLong("corte", Long.MAX_VALUE);
+        if (corte < Long.MAX_VALUE) getWritableDatabase().delete("puntos", "id > " + corte, null);
+        estado.edit().putString("viaje", viaje).putInt("minutosParada", minutosParada).putLong("termino", 0).remove("corte").commit();
+    }
+
+    /** Vehículo detenido: lo que se grabe desde aquí espera a saber si el viaje sigue. */
+    void retener() {
+        long ultimo;
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COALESCE(MAX(id), 0) FROM puntos", null)) {
+            ultimo = c.moveToFirst() ? c.getLong(0) : 0;
+        }
+        estado.edit().putLong("corte", ultimo).commit();
+    }
+
+    /** Volvió a arrancar: lo retenido es parte del viaje. */
+    void continuar() {
+        estado.edit().remove("corte").commit();
     }
 
     String viaje() {

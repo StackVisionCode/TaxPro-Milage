@@ -299,8 +299,6 @@ struct PantallaPerfil: View {
 
     /// Las opciones de auto-stop de la app híbrida, en el mismo orden (0 = solo manual).
     private static let minutosAutoStop = [1, 2, 5, 10, 15, 30, 60, 120, 240, 0]
-    /// La app híbrida no ofrece "Beneficencia" como propósito por defecto.
-    private static let propositos: [PropositoViaje] = [.negocios, .medico, .mudanza, .personal]
 
     private static func autoStopLargo(_ minutos: Int) -> String {
         switch minutos {
@@ -329,17 +327,14 @@ struct PantallaPerfil: View {
             get: { preferencias.propositoPorDefecto },
             set: { preferencias.propositoPorDefecto = $0 })
         let actualAutoStop = preferencias.minutosAutoStop
-        let actualProposito = preferencias.propositoPorDefecto
         // Un valor guardado que no esté en la lista se sigue mostrando
         let opcionesAutoStop = Self.minutosAutoStop.contains(actualAutoStop)
             ? Self.minutosAutoStop : [actualAutoStop] + Self.minutosAutoStop
-        let opcionesProposito = Self.propositos.contains(actualProposito)
-            ? Self.propositos : Self.propositos + [actualProposito]
 
         return VStack(alignment: .leading, spacing: Medidas.separacionSeccion) {
             EncabezadoSeccion("Tracking")
             ListaTarjeta {
-                FilaAjuste("Auto-stop", descripcion: "Finalizar viaje después de estar detenido", simbolo: "clock") {
+                FilaAjuste("Auto-stop", descripcion: "Cierra el viaje si sigues detenido. Si arrancas antes de 30 min, continúa", simbolo: "clock") {
                     MenuValorPerfil("Tiempo de auto-stop", seleccion: autoStop, opciones: opcionesAutoStop,
                                     corto: Self.autoStopCorto, largo: Self.autoStopLargo)
                         .accessibilityIdentifier("perfil.autoStop")
@@ -347,7 +342,7 @@ struct PantallaPerfil: View {
                 FilaAjuste("Detectar conducción", descripcion: "Preguntar si iniciar tracking al detectar movimiento",
                            simbolo: "car", activo: deteccion)
                 FilaAjuste("Propósito por defecto", descripcion: "Para nuevos viajes", simbolo: "briefcase") {
-                    MenuValorPerfil("Propósito por defecto", seleccion: proposito, opciones: opcionesProposito,
+                    MenuValorPerfil("Propósito por defecto", seleccion: proposito, opciones: PropositoViaje.deTracking,
                                     corto: { $0.etiqueta }, largo: { $0.etiqueta })
                         .accessibilityIdentifier("perfil.proposito")
                 }
