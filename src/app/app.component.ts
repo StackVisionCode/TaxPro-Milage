@@ -1,5 +1,6 @@
 import { SessionOverlayComponent } from './communication/session-overlay.component';
 import { MobilePushService } from './communication/mobile-push.service';
+import { incomingRing } from './communication/incoming-ring';
 import { inject } from '@angular/core';
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
@@ -10,11 +11,14 @@ import { StatusBar } from '@capacitor/status-bar';
 @Component({
   selector: 'app-root',
   templateUrl: 'app.component.html',
+  styles: ['.behind-lock { opacity: 0; }'],
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [IonApp, IonRouterOutlet, SessionOverlayComponent],
 })
 export class AppComponent {
   private push=inject(MobilePushService);
+  /** Con el teléfono bloqueado solo se ve la llamada. */
+  readonly locked = incomingRing.locked;
 
   constructor() {
     if (Capacitor.getPlatform() !== 'android') return;

@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -47,12 +48,12 @@ private struct ContenidoFormulario: View {
     let sesion: SesionFormulario
 
     @Environment(\.dismiss) private var cerrar
-    @Environment(\.openURL) private var abrirEnlace
     @State private var pasosAbiertos = false
     @State private var confirmandoEnvio = false
     @State private var confirmandoSalida = false
     @State private var saliendo = false
     @State private var abriendoCopia = false
+    @State private var copiaDescargada: URL?
     @State private var destinoDeArchivos: DestinoDeArchivos?
     @State private var filaPorQuitar: (seccion: SeccionFormulario, idFila: String, numero: Int)?
     @State private var ancla: String?
@@ -105,6 +106,7 @@ private struct ContenidoFormulario: View {
             }
         }
         .avisoFlotanteSolicitudes($aviso)
+        .quickLookPreview($copiaDescargada)
         .sheet(isPresented: $pasosAbiertos) {
             HojaPasosFormulario(sesion: sesion) { indice in
                 Task { await sesion.ir(a: indice) }
@@ -276,12 +278,19 @@ private struct ContenidoFormulario: View {
                 estadoDeGuardado
             }
             if sesion.idArchivoDeCopia != nil {
-                BotonPrimario("Descargar una copia", simbolo: "arrow.down.circle", variante: .suave, tamano: .pequeno,
+                BotonPrimario("Ver mi copia", simbolo: "doc.text", variante: .suave, tamano: .pequeno,
                               cargando: abriendoCopia) {
                     abriendoCopia = true
                     Task {
-                        if let enlace = await sesion.enlaceDeCopia() { abrirEnlace(enlace) }
-                        abriendoCopia = false
+                        defer { abriendoCopia = false }
+                        guard let enlace = await sesion.enlaceDeCopia() else { return }
+                        do {
+                            // Dentro de la app: en Safari se vería el enlace del servidor
+                            copiaDescargada = try await DescargadorArchivosPortal.descargar(
+                                enlace, nombre: "\(detalle.title).pdf", clave: sesion.idArchivoDeCopia ?? "copia")
+                        } catch {
+                            aviso = AvisoFlotanteSolicitudes(texto: "No pudimos abrir tu copia.", esError: true)
+                        }
                     }
                 }
                 .padding(.top, 4)

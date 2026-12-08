@@ -56,6 +56,7 @@ public class ServicioRecorrido extends Service implements LocationListenerCompat
     private LocationManager ubicacion;
     private PowerManager.WakeLock despierto;
     private DetectorParada detector;
+    private boolean esperando;
     private volatile String viaje;
     private long inicio;
 
@@ -112,6 +113,8 @@ public class ServicioRecorrido extends Service implements LocationListenerCompat
         viaje = pedido;
         viajeActivo = pedido;
         detector = new DetectorParada(almacen.minutosParada(), SystemClock.elapsedRealtime());
+        esperando = false;
+        almacen.continuar();
         despierto = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "taxoffix:recorrido");
         despierto.setReferenceCounted(false);
         despierto.acquire(DESPIERTO_MS);
@@ -156,7 +159,21 @@ public class ServicioRecorrido extends Service implements LocationListenerCompat
             posicion.getAccuracy(),
             posicion.hasSpeed() ? posicion.getSpeed() : 0
         );
-        if (!terminarSiParo()) RecorridoEnCursoPlugin.avisarCambio();
+        if (terminarSiParo()) return;
+        seguirEspera();
+        RecorridoEnCursoPlugin.avisarCambio();
+    }
+
+    private void seguirEspera() {
+        if (esperando == detector.enEspera()) return;
+        esperando = !esperando;
+        if (esperando) {
+            AlmacenRecorrido.de(this).retener();
+            avisar("¿Ya llegaste?", "Tu recorrido sigue abierto. Si vuelves a arrancar continúa; si no, se cierra solo.");
+        } else {
+            AlmacenRecorrido.de(this).continuar();
+            getSystemService(NotificationManager.class).cancel(ID_AVISO);
+        }
     }
 
     @Override

@@ -56,7 +56,7 @@ final class Timbre {
 
     private static final String CANAL = "llamada_entrante";
     private static final String CANAL_MUDO = "llamada_entrante_silenciada";
-    private static final int ID_AVISO = 4301;
+    private static final int ID_AVISO = 4401;
     private static final long[] VIBRACION = { 0, 900, 700, 900, 1500 };
     private static final String PREFERENCIAS = "timbre";
     private static final long RESPUESTA_VALIDA_MS = 60_000L;
@@ -84,7 +84,19 @@ final class Timbre {
     // ---------- Cuenta abierta ----------
 
     static void guardarCuenta(Context context, String oficina, String usuario) {
-        preferencias(context).edit().putString("oficina", oficina).putString("usuario", usuario).apply();
+        SharedPreferences.Editor cambios = preferencias(context).edit().putString("oficina", oficina).putString("usuario", usuario);
+        if (oficina == null || !oficina.equals(oficina(context))) cambios.remove("nombreOficina");
+        cambios.apply();
+    }
+
+    /** Lo da la app con su sesión: el push no lleva nombres. */
+    static void guardarNombreOficina(Context context, String nombre) {
+        preferencias(context).edit().putString("nombreOficina", nombre).apply();
+    }
+
+    static String nombreOficina(Context context) {
+        String nombre = preferencias(context).getString("nombreOficina", null);
+        return nombre == null || nombre.trim().isEmpty() ? "Tu oficina" : nombre.trim();
     }
 
     static String oficina(Context context) {
@@ -141,6 +153,11 @@ final class Timbre {
         if (respuesta == null || (ACEPTAR.equals(respuesta.accion) && !incluyeAceptar)) return null;
         pendiente = null;
         return SystemClock.elapsedRealtime() - respuesta.hora > RESPUESTA_VALIDA_MS ? null : respuesta;
+    }
+
+    /** Contestó y se arrepintió antes de que la web recogiera la respuesta. */
+    static synchronized void descartarRespuesta() {
+        pendiente = null;
     }
 
     static synchronized void silenciar(Context context) {
@@ -243,15 +260,16 @@ final class Timbre {
 
     private static Notification aviso(Context context) {
         LlamadaEntrante llamada = actual;
+        String nombre = nombreOficina(context);
         Person oficina = new Person.Builder()
-            .setName("Tu oficina")
+            .setName(nombre)
             .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
             .setImportant(true)
             .build();
         PendingIntent ver = pantalla(context, 0, null);
         NotificationCompat.Builder aviso = new NotificationCompat.Builder(context, silenciada ? CANAL_MUDO : CANAL)
             .setSmallIcon(llamada.video ? R.drawable.ic_videollamada : R.drawable.ic_llamada)
-            .setContentTitle("Tu oficina")
+            .setContentTitle(nombre)
             .setContentText(llamada.video ? "Videollamada entrante" : "Llamada entrante")
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)

@@ -269,6 +269,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         cliente = perfil
         acceso = yo.applicationAccess
         if !yo.tenant.subDomain.isEmpty { subdominioOficina = yo.tenant.subDomain }
+        LlamadaDelSistema.guardarOficina(yo.tenant.name)
         return perfil
     }
 

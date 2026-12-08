@@ -10,11 +10,11 @@ protocol ServicioTracking: AnyObject, Observable {
     var estado: EstadoTracking { get }
     /// Se detectó conducción sin recorrido activo: la pantalla puede proponer iniciar uno.
     var conduccionDetectada: Bool { get }
-    /// El vehículo lleva un rato sin moverse (corre el contador de auto-stop).
+    /// Detenido los minutos elegidos: el recorrido sigue abierto y continúa solo si vuelve a arrancar.
     var vehiculoDetenido: Bool { get }
-    /// Segundos que lleva detenido; 0 si se mueve.
+    /// Segundos desde el último movimiento mientras `vehiculoDetenido`; si no, 0.
     var segundosDetenido: Int { get }
-    /// Minutos detenido antes de cerrar el recorrido solo; 0 = solo manual.
+    /// Minutos detenido antes de preguntar si ya llegó (cierra solo a los 30 o más); 0 = solo manual.
     var minutosAutoStop: Int { get }
     var permiso: PermisoUbicacion { get }
     /// El último recorrido cerrado (por la persona o por auto-stop), para mostrar el resumen.
@@ -69,11 +69,12 @@ final class ServicioTrackingGPS: ServicioTracking {
     @ObservationIgnored private var ambitoCuenta: String?
     @ObservationIgnored private var reloj: Task<Void, Never>?
     @ObservationIgnored private var sincronizacion: Task<Void, Never>?
-    @ObservationIgnored private var autoStop: Task<Void, Never>?
     /// El tiempo se mide contra el reloj del sistema: sigue siendo exacto con la app en segundo plano.
     @ObservationIgnored private var segundosBase = 0
     @ObservationIgnored private var inicioTramo: Date?
-    @ObservationIgnored private var detenidoDesde: Date?
+    @ObservationIgnored private var detector = DetectorParada(desde: .now)
+    /// Posiciones recibidas con el vehículo detenido: cuentan si el viaje sigue y se descartan si terminó.
+    @ObservationIgnored private var retenidos: [PuntoGPS] = []
     @ObservationIgnored private var siguiendoRecorrido = false
     @ObservationIgnored private var detectando = false
     @ObservationIgnored private var puntosConduciendo = 0
@@ -104,7 +105,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         detenerDeteccionConduccion()
         pararReloj()
         pararSincronizacion()
-        cancelarAutoStop()
         restablecer()
         ambitoCuenta = siguiente
         if siguiente != nil { restaurar() }
@@ -150,9 +150,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         try cola.registrar(nuevo)
         estado = nuevo
         guardarEstado()
-        detenidoDesde = nil
-        vehiculoDetenido = false
-        segundosDetenido = 0
 
         empezarSeguimiento()
         empezarReloj()
@@ -183,7 +180,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         pararSeguimiento()
         pararReloj()
         pararSincronizacion()
-        cancelarAutoStop()
     }
 
     func reanudar() async throws {
@@ -195,9 +191,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         empezarSeguimiento()
         empezarReloj()
         empezarSincronizacion()
-        detenidoDesde = nil
-        vehiculoDetenido = false
-        segundosDetenido = 0
     }
 
     @discardableResult
@@ -205,18 +198,19 @@ final class ServicioTrackingGPS: ServicioTracking {
         guard estado.isTracking else { return nil }
         let ambito = try cola.ambito()
         actualizarTranscurrido()
-        let actual = estado
+        var cierre = estado
+        // Cerrado solo: el viaje acabó la última vez que el vehículo se movió, no al vencer la espera
+        let fin = automatico ? detector.ultimoMovimiento : nil
+        if let fin, let inicio = inicioTramo { cierre.elapsedTime = segundosBase + max(0, Int(fin.timeIntervalSince(inicio))) }
         pararSeguimiento()
         pararReloj()
         pararSincronizacion()
-        cancelarAutoStop()
 
         do {
-            let posicionFinal = actual.isPaused ? nil : await ubicacion.posicionUnica()
+            let posicionFinal = automatico || cierre.isPaused ? nil : await ubicacion.posicionUnica()
             guard sesion.ambitoActual == ambito else { return nil }
-            var final = actual
-            if let posicionFinal { _ = final.avanzar(PuntoGPS(posicionFinal)) }
-            let guardado = try viajes.finalizarTracking(final)
+            if let posicionFinal { _ = cierre.avanzar(PuntoGPS(posicionFinal)) }
+            let guardado = try viajes.finalizarTracking(cierre, en: fin ?? .now)
             ultimoCierreAutomatico = automatico
             ultimoViajeGuardado = guardado
             restablecer()
@@ -234,7 +228,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         pararSeguimiento()
         pararReloj()
         pararSincronizacion()
-        cancelarAutoStop()
         restablecer()
         borrarEstadoGuardado()
         if Entorno.GPS.deteccionConduccionHabilitada, preferencias.deteccionConduccion { await iniciarDeteccionConduccion() }
@@ -251,7 +244,6 @@ final class ServicioTrackingGPS: ServicioTracking {
         detenerDeteccionConduccion()
         pararReloj()
         pararSincronizacion()
-        cancelarAutoStop()
         restablecer()
     }
 
@@ -261,60 +253,49 @@ final class ServicioTrackingGPS: ServicioTracking {
         if siguiendoRecorrido { procesar(posicion) } else if detectando { revisarConduccion(posicion) }
     }
 
-    /// Solo se agregan puntos a la ruta cuando hay movimiento real; detenido, corre el auto-stop.
+    /// Solo se agregan puntos a la ruta cuando hay movimiento real; detenido los minutos elegidos, se retienen.
     private func procesar(_ posicion: CLLocation) {
-        guard estado.isTracking, !estado.isPaused, posicion.horizontalAccuracy >= 0 else { return }
+        guard estado.registrando, posicion.horizontalAccuracy >= 0 else { return }
         let punto = PuntoGPS(posicion)
+        detector.registrar(punto)
         var nuevo = estado
-        let avanza = nuevo.avanzar(punto)
-        // Una posición poco precisa que no alarga la ruta se ignora
-        if !avanza, (punto.accuracy ?? 0) > Entorno.GPS.precisionMinima { return }
-        let mph = max(0, posicion.speed) * Distancias.mphPorMetroSegundo
-        nuevo.currentPosition = punto
-        nuevo.currentSpeed = mph
-        nuevo.lastUpdate = FechasAPI.ms()
-        estado = nuevo
-        if avanza { guardarEstado() }
-
-        if avanza || mph >= 2 {
-            guard vehiculoDetenido else { return }
-            vehiculoDetenido = false
-            detenidoDesde = nil
-            segundosDetenido = 0
-            cancelarAutoStop()
-        } else if !vehiculoDetenido {
-            vehiculoDetenido = true
-            detenidoDesde = .now
-            programarAutoStop()
-        } else if minutosAutoStop > 0, let desde = detenidoDesde,
-                  Date.now.timeIntervalSince(desde) >= Double(minutosAutoStop) * 60 {
-            // Respaldo por si el temporizador no corrió con la app suspendida
-            ejecutarAutoStop()
+        var avanza = false
+        retenidos.append(punto)
+        if !detector.enEspera {
+            for retenido in retenidos {
+                if nuevo.avanzar(retenido) { avanza = true }
+            }
+            retenidos = []
         }
+        // Una posición poco precisa que no alarga la ruta se ignora
+        if avanza || posicion.horizontalAccuracy <= Entorno.GPS.precisionMinima {
+            nuevo.currentPosition = punto
+            nuevo.currentSpeed = max(0, posicion.speed) * Distancias.mphPorMetroSegundo
+            nuevo.lastUpdate = FechasAPI.ms()
+            estado = nuevo
+            if avanza { guardarEstado() }
+        }
+        revisarParada()
     }
 
     // MARK: Auto-stop
 
-    private func programarAutoStop() {
-        cancelarAutoStop()
-        let minutos = minutosAutoStop
-        guard minutos > 0 else { return }   // modo manual
-        autoStop = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(minutos * 60))
-            guard !Task.isCancelled, let self, self.vehiculoDetenido else { return }
-            self.ejecutarAutoStop()
+    /// Tope de seguridad: nadie conduce un día entero sin cerrar el viaje.
+    private static let topeRecorrido: TimeInterval = 24 * 3600
+
+    /// Marca la espera al cumplirse los minutos elegidos y cierra el recorrido si el vehículo no volvió a arrancar.
+    private func revisarParada() {
+        guard estado.registrando, let inicio = inicioTramo else { return }
+        detector.minutos = minutosAutoStop
+        if vehiculoDetenido != detector.enEspera { vehiculoDetenido = detector.enEspera }
+        let ahora = Date.now
+        let segundos = vehiculoDetenido ? max(0, Int(ahora.timeIntervalSince(detector.ultimoMovimiento))) : 0
+        if segundosDetenido != segundos { segundosDetenido = segundos }
+        guard detector.termino(ahora) || ahora.timeIntervalSince(inicio) >= Self.topeRecorrido else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.estado.registrando else { return }
+            _ = try? await self.detener(automatico: true)
         }
-    }
-
-    private func cancelarAutoStop() {
-        autoStop?.cancel()
-        autoStop = nil
-    }
-
-    private func ejecutarAutoStop() {
-        guard estado.isTracking else { return }
-        autoStop = nil
-        Task { @MainActor [weak self] in _ = try? await self?.detener(automatico: true) }
     }
 
     // MARK: Reloj y sincronización periódica
@@ -328,9 +309,7 @@ final class ServicioTrackingGPS: ServicioTracking {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 self.actualizarTranscurrido()
-                if let desde = self.detenidoDesde, self.vehiculoDetenido {
-                    self.segundosDetenido = Int(Date.now.timeIntervalSince(desde))
-                }
+                self.revisarParada()
             }
         }
     }
@@ -369,12 +348,17 @@ final class ServicioTrackingGPS: ServicioTracking {
 
     private func empezarSeguimiento() {
         siguiendoRecorrido = true
+        detector = DetectorParada(desde: .now)
+        detector.minutos = minutosAutoStop
         ubicacion.seguir(enFondo: true)
     }
 
     private func pararSeguimiento() {
         guard siguiendoRecorrido else { return }
         siguiendoRecorrido = false
+        vehiculoDetenido = false
+        segundosDetenido = 0
+        retenidos = []
         if !detectando { ubicacion.parar() }
     }
 
@@ -445,8 +429,64 @@ final class ServicioTrackingGPS: ServicioTracking {
 
     private func restablecer() {
         estado = EstadoTracking()
-        vehiculoDetenido = false
-        detenidoDesde = nil
-        segundosDetenido = 0
+    }
+}
+
+/// Decide cuándo un recorrido terminó solo. Mismas reglas que `DetectorParada.java`: al cumplirse los minutos
+/// elegidos no lo cierra, espera hasta media hora por si era un tapón o una parada corta.
+struct DetectorParada {
+    static let velocidadConduciendo: Double = 2.2
+    static let desplazamiento: Double = 30
+    /// Desde que se detuvo, lo que puede seguir abierto el viaje por si vuelve a arrancar.
+    static let espera: TimeInterval = 30 * 60
+    /// En espera, caminar no reabre el viaje: hace falta velocidad de vehículo o alejarse de verdad.
+    static let velocidadReanudar: Double = 4.2
+    static let alejarse: Double = 300
+    /// Un túnel o un estacionamiento no cierran el viaje; dos horas sin señal, sí.
+    static let sinSenal: TimeInterval = 2 * 3600
+
+    /// Minutos detenido antes de esperar; 0 = solo manual.
+    var minutos = 0
+    /// Última vez que el vehículo se movió: ahí acaba el viaje, no al vencer la espera.
+    private(set) var ultimoMovimiento: Date
+    private var ultimaSenal: Date
+    private var ancla: PuntoGPS?
+    private var rapidas = 0
+
+    init(desde ahora: Date) {
+        ultimoMovimiento = ahora
+        ultimaSenal = ahora
+    }
+
+    private var limite: TimeInterval { Double(minutos) * 60 }
+
+    /// Detenido los minutos elegidos: el viaje sigue abierto por si vuelve a arrancar.
+    var enEspera: Bool { minutos > 0 && ultimaSenal.timeIntervalSince(ultimoMovimiento) >= limite }
+
+    mutating func registrar(_ punto: PuntoGPS) {
+        let precision = punto.accuracy ?? 0
+        guard precision <= Entorno.GPS.precisionMinima else { return }
+        let esperaba = enEspera
+        let cuando = FechasAPI.fecha(ms: punto.timestamp)
+        ultimaSenal = max(ultimaSenal, cuando)
+        // Dos seguidas: una sola puede ser un salto del GPS
+        let velocidad = punto.speed ?? 0
+        rapidas = velocidad >= Self.velocidadReanudar ? rapidas + 1 : 0
+        if let ancla {
+            let metros = Distancias.metros(ancla, punto)
+            let seMueve = esperaba
+                ? rapidas >= 2 || metros > Self.alejarse
+                : velocidad >= Self.velocidadConduciendo || metros > max(Self.desplazamiento, precision)
+            guard seMueve else { return }
+        }
+        ancla = punto
+        ultimoMovimiento = max(ultimoMovimiento, cuando)
+    }
+
+    func termino(_ ahora: Date) -> Bool {
+        guard minutos > 0 else { return false }
+        // Ya detenido, cuenta el reloj: dentro de un edificio puede no llegar otra señal
+        let detenido = (enEspera ? ahora : ultimaSenal).timeIntervalSince(ultimoMovimiento)
+        return detenido >= max(limite, Self.espera) || ahora.timeIntervalSince(ultimaSenal) >= max(limite, Self.sinSenal)
     }
 }

@@ -43,9 +43,20 @@ enum FormatoTracking {
     }
 }
 
-/// Los tres propósitos que ofrece la pantalla, en el orden de la app híbrida.
+/// Los cinco propósitos que acepta el servidor, en el orden de la app híbrida (`trip-purposes.ts`).
 extension PropositoViaje {
-    static let deTracking: [PropositoViaje] = [.negocios, .medico, .mudanza]
+    static let deTracking: [PropositoViaje] = [.negocios, .medico, .mudanza, .beneficencia, .personal]
+
+    /// Para qué sirve cada propósito.
+    var indicacion: String {
+        switch self {
+        case .negocios: return "Viajes de trabajo o de tu negocio"
+        case .medico: return "Citas y tratamientos médicos"
+        case .mudanza: return "Deducible solo para militares e inteligencia"
+        case .beneficencia: return "Voluntariado con una organización benéfica"
+        case .personal: return "Se registra, pero no es deducible"
+        }
+    }
 
     /// El símbolo del propósito en trazo (sin relleno), como las tarjetas del diseño.
     var simboloTracking: String { simbolo.replacingOccurrences(of: ".fill", with: "") }
@@ -192,27 +203,25 @@ struct BotonFlotanteMapa: View {
 
 // MARK: - Estado inicial: hoja compacta
 
-/// Hoja inferior compacta: propósitos en píldoras (como las categorías de una app de mapas) y el botón de inicio.
+/// Hoja inferior compacta: los cinco propósitos a la vista (tres y dos) y el botón de inicio.
 struct HojaInicioTracking: View {
     @Binding var proposito: PropositoViaje?
     let iniciando: Bool
     let iniciar: () -> Void
+    @Environment(\.dynamicTypeSize) private var tamanoTexto
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Capsule().fill(Paleta.agarre).frame(width: 40, height: 4).frame(maxWidth: .infinity)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Medidas.separacionCorta) {
-                    ForEach(PropositoViaje.deTracking) { opcion in
-                        PildoraPropositoTracking(proposito: opcion, seleccionado: proposito == opcion) { proposito = opcion }
-                    }
-                }
+            Text(proposito?.indicacion ?? "Propósito del viaje")
+                .font(.detalleFuerte)
+                .foregroundStyle(Paleta.sub)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Medidas.margen)
-            }
-            // El contenedor reserva margen inferior para la barra en todo contenido desplazable: aquí no aplica
-            .contentMargins(.bottom, 0, for: .scrollContent)
-            .disabled(iniciando)
-            .accessibilityLabel("Propósito del viaje")
+            propositos
+                .disabled(iniciando)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Propósito del viaje")
 
             BotonPrimario(proposito == nil ? "Elige un propósito" : "Iniciar recorrido",
                           simbolo: "location.north.fill", cargando: iniciando, accion: iniciar)
@@ -228,24 +237,52 @@ struct HojaInicioTracking: View {
                 .ignoresSafeArea(edges: .bottom)
         }
     }
+
+    @ViewBuilder
+    private var propositos: some View {
+        if tamanoTexto.isAccessibilitySize {
+            // Con letra muy grande no caben tres por fila: una sola que se desliza, sin cortar nombres
+            ScrollView(.horizontal, showsIndicators: false) {
+                fila(PropositoViaje.deTracking, ancha: false).padding(.horizontal, Medidas.margen)
+            }
+            // El contenedor reserva margen inferior para la barra en todo contenido desplazable: aquí no aplica
+            .contentMargins(.bottom, 0, for: .scrollContent)
+        } else {
+            VStack(spacing: Medidas.separacionCorta) {
+                fila(Array(PropositoViaje.deTracking.prefix(3)), ancha: true)
+                fila(Array(PropositoViaje.deTracking.dropFirst(3)), ancha: true)
+            }
+            .padding(.horizontal, Medidas.margen)
+        }
+    }
+
+    private func fila(_ opciones: [PropositoViaje], ancha: Bool) -> some View {
+        HStack(spacing: Medidas.separacionCorta) {
+            ForEach(opciones) { opcion in
+                PildoraPropositoTracking(proposito: opcion, seleccionado: proposito == opcion, ancha: ancha) { proposito = opcion }
+            }
+        }
+    }
 }
 
 private struct PildoraPropositoTracking: View {
     let proposito: PropositoViaje
     let seleccionado: Bool
+    /// Ocupa su parte de la fila en vez de medir lo que pide el nombre.
+    let ancha: Bool
     let accion: () -> Void
 
     var body: some View {
         Button(action: accion) {
-            HStack(spacing: 7) {
+            HStack(spacing: ancha ? 5 : 7) {
                 Image(systemName: proposito.simboloTracking)
                     .font(.system(size: 15, weight: .semibold))
                     .accessibilityHidden(true)
-                Text(proposito.etiqueta).font(.pildora).lineLimit(1)
+                Text(proposito.etiqueta).font(.pildora).lineLimit(1).minimumScaleFactor(ancha ? 0.7 : 1)
             }
             .foregroundStyle(seleccionado ? Color.white : Paleta.tinta)
-            .padding(.horizontal, 16)
-            .frame(minHeight: Medidas.tactil)
+            .padding(.horizontal, ancha ? 8 : 16)
+            .frame(maxWidth: ancha ? .infinity : nil, minHeight: Medidas.tactil)
             .background(seleccionado ? Paleta.primario : Paleta.azulNeutro, in: Capsule())
             .overlay { Capsule().strokeBorder(seleccionado ? Color.clear : Paleta.linea, lineWidth: 1) }
             .contentShape(Capsule())
@@ -253,6 +290,7 @@ private struct PildoraPropositoTracking: View {
         }
         .buttonStyle(EstiloPresionable())
         .accessibilityLabel(proposito.etiqueta)
+        .accessibilityHint(proposito.indicacion)
         .accessibilityAddTraits(seleccionado ? .isSelected : [])
     }
 }

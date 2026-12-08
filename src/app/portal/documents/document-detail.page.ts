@@ -1,8 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Browser } from '@capacitor/browser';
-import { AlertController, IonBackButton, IonContent, IonIcon, IonModal } from '@ionic/angular';
+import { AlertController, IonBackButton, IonContent, IonIcon } from '@ionic/angular';
 
+import { DocumentFilesService } from '../../shared/document-viewer/document-files.service';
+import { DocumentViewer } from '../../shared/document-viewer/document-viewer.service';
 import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 import {
   Archivo,
@@ -10,7 +11,6 @@ import {
   ICONO_TIPO,
   MENSAJES,
   categoria,
-  esImagenVisible,
   estaDisponible,
   estaPendiente,
   estadoVisible,
@@ -30,13 +30,12 @@ const INSIGNIA: Record<string, string> = { info: '', aviso: 'butter', peligro: '
 /**
  * Detalle de un archivo (lo mismo que `PantallaDetalleArchivo` en el iPhone): datos (año fiscal, ubicación,
  * fecha, revisión de seguridad, solicitud vinculada) y las acciones Abrir y Descargar, con sus bloqueos
- * cuando la oficina los desactiva. Las imágenes se ven dentro de la app; el resto se abre con el navegador
- * del sistema usando el enlace firmado y temporal del servidor.
+ * cuando la oficina los desactiva. Todo pasa dentro de la app: el enlace temporal del servidor nunca se ve.
  */
 @Component({
   selector: 'app-portal-document-detail',
   standalone: true,
-  imports: [IonContent, IonBackButton, IonIcon, IonModal, InfinityLoaderComponent],
+  imports: [IonContent, IonBackButton, IonIcon, InfinityLoaderComponent],
   template: `<ion-content class="v2-content" [fullscreen]="true">
       <main class="v2-page">
         <div class="doc-bar">
@@ -132,45 +131,7 @@ const INSIGNIA: Record<string, string> = { info: '', aviso: 'butter', peligro: '
           }
         }
       </main>
-    </ion-content>
-
-    <ion-modal [isOpen]="!!imagen()" (didDismiss)="cerrarImagen()">
-      <ng-template>
-        <div class="doc-modal visor">
-          <header class="doc-modal__head">
-            <div class="doc-modal__title-row">
-              <h2 class="doc-modal__title">{{ archivo()?.originalName }}</h2>
-              <button type="button" class="doc-modal__close" aria-label="Cerrar" (click)="cerrarImagen()">
-                <ion-icon name="close-outline" aria-hidden="true" />
-              </button>
-            </div>
-          </header>
-          <div class="visor__lienzo">
-            @if (imagenFallida()) {
-              <div class="v2-empty">
-                <ion-icon name="eye-off-outline" aria-hidden="true" />
-                <h3>Sin vista previa</h3>
-                <p>{{ vistaPreviaFallida }}</p>
-              </div>
-            } @else {
-              @if (!imagenLista()) {
-                <app-infinity-loader [size]="72" />
-              }
-              <!-- Sin menú contextual: cuando la oficina solo deja ver, no se ofrece "guardar imagen". -->
-              <img
-                [src]="imagen()"
-                [alt]="archivo()?.originalName"
-                [class.is-lista]="imagenLista()"
-                draggable="false"
-                (load)="imagenLista.set(true)"
-                (error)="imagenFallida.set(true)"
-                (contextmenu)="$event.preventDefault()"
-              />
-            }
-          </div>
-        </div>
-      </ng-template>
-    </ion-modal>`,
+    </ion-content>`,
   styles: [
     ESTILOS_DOCUMENTOS,
     `
@@ -247,28 +208,6 @@ const INSIGNIA: Record<string, string> = { info: '', aviso: 'butter', peligro: '
       .detalle__esqueleto {
         min-height: 180px;
       }
-      .visor__lienzo {
-        flex: 1 1 auto;
-        min-height: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: auto;
-        padding-bottom: var(--ion-safe-area-bottom, 0px);
-        background: var(--v2-bg);
-      }
-      .visor__lienzo img {
-        display: none;
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-        -webkit-touch-callout: none;
-        -webkit-user-select: none;
-        user-select: none;
-      }
-      .visor__lienzo img.is-lista {
-        display: block;
-      }
     `,
   ],
 })
@@ -276,6 +215,8 @@ export class DocumentoDetallePage implements OnInit {
   protected readonly servicio = inject(DocumentosService);
   private readonly ruta = inject(ActivatedRoute);
   private readonly alertas = inject(AlertController);
+  private readonly visor = inject(DocumentViewer);
+  private readonly archivos = inject(DocumentFilesService);
 
   private id = '';
   /** Copia traída con `GET /storage/files/{id}` cuando el archivo no está en las listas cargadas. */
@@ -284,11 +225,7 @@ export class DocumentoDetallePage implements OnInit {
   protected readonly sinAcceso = signal(false);
   protected readonly enCurso = signal<'abrir' | 'descargar' | null>(null);
   protected readonly aviso = signal<string | null>(null);
-  protected readonly imagen = signal<string | null>(null);
-  protected readonly imagenLista = signal(false);
-  protected readonly imagenFallida = signal(false);
 
-  protected readonly vistaPreviaFallida = MENSAJES.vistaPreviaFallida;
   protected readonly fechaLarga = fechaLarga;
   protected readonly ubicacionDe = ubicacion;
 
@@ -355,30 +292,17 @@ export class DocumentoDetallePage implements OnInit {
     }
   }
 
-  /**
-   * Imágenes: dentro de la app, con el enlace de visor (el servidor lo juzga con el permiso de vista previa).
-   * Otros tipos: en el navegador del sistema, solo si además se permite descargar (el navegador deja guardar).
-   */
+  /** Se ve dentro de la app con el permiso de vista previa; el botón de descargar sale solo si la oficina lo permite. */
   protected async abrir(a: Archivo): Promise<void> {
     if (!this.servicio.puedeVer(a) || this.enCurso()) return;
-    const enLaApp = esImagenVisible(a.originalName);
-    if (!enLaApp && !this.servicio.puedeBajar(a)) {
-      await this.avisar(
-        'Tu oficina solo permite ver este archivo, y en esta app la vista sin descarga funciona con imágenes. Ábrelo desde el portal web.',
-      );
-      return;
-    }
     this.enCurso.set('abrir');
     this.aviso.set(null);
     try {
-      const url = await this.servicio.urlDescarga(a.id, 'preview');
-      if (enLaApp) {
-        this.imagenLista.set(false);
-        this.imagenFallida.set(false);
-        this.imagen.set(url);
-      } else {
-        await Browser.open({ url });
-      }
+      await this.visor.open({
+        name: a.originalName,
+        viewUrl: () => this.servicio.urlDescarga(a.id, 'preview'),
+        downloadUrl: this.servicio.puedeBajar(a) ? () => this.servicio.urlDescarga(a.id, 'download') : undefined,
+      });
     } catch (error) {
       this.aviso.set(mensajeError(error, MENSAJES.vistaPreviaFallida));
     } finally {
@@ -395,16 +319,12 @@ export class DocumentoDetallePage implements OnInit {
     this.enCurso.set('descargar');
     this.aviso.set(null);
     try {
-      await Browser.open({ url: await this.servicio.urlDescarga(a.id, 'download') });
+      await this.archivos.save(await this.servicio.urlDescarga(a.id, 'download'), a.originalName);
     } catch (error) {
       this.aviso.set(mensajeError(error, MENSAJES.descargaFallida));
     } finally {
       this.enCurso.set(null);
     }
-  }
-
-  protected cerrarImagen(): void {
-    this.imagen.set(null);
   }
 
   private async avisar(mensaje: string): Promise<void> {

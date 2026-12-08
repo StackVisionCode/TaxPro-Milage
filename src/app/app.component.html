@@ -1,4 +1,4 @@
 <ion-app>
-  <ion-router-outlet></ion-router-outlet>
+  <ion-router-outlet [class.behind-lock]="locked()" [attr.inert]="locked() ? '' : null"></ion-router-outlet>
   <app-session-overlay />
 </ion-app>

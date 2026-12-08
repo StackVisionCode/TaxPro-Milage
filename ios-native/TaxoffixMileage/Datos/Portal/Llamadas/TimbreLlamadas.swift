@@ -40,7 +40,7 @@ struct AvisoLlamada: Equatable {
 /// - iOS obliga a informar una llamada por CADA push VoIP; si no, cierra la app y deja de entregarlos. Las que ya no
 ///   deben sonar (vencida, de otra cuenta, repetida o con otra sesión en curso) se informan y se retiran al momento.
 /// - iPhone no recibe un push cuando la llamada deja de sonar: mientras suena se pregunta al servidor.
-/// - La pantalla de bloqueo dice "Tu oficina"; el nombre solo se ve dentro de la app.
+/// - La pantalla de bloqueo dice el nombre de la oficina; el de la persona solo se ve dentro de la app.
 @MainActor @Observable
 final class TimbreLlamadas: NSObject {
     /// La llamada que está sonando con el timbre de iOS: la app no toca el suyo encima.
@@ -103,6 +103,8 @@ final class TimbreLlamadas: NSObject {
     private func seguirCuenta() {
         let cuenta = sesion.identidad
         if cuenta != cuentaVista {
+            // Otra cuenta: su oficina se guarda al cargar el perfil
+            if cuentaVista != nil { LlamadaDelSistema.guardarOficina(nil) }
             cuentaVista = cuenta
             if let id = idSonando { retirar(id, motivo: .remoteEnded) }
         }

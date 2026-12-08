@@ -17,6 +17,7 @@ import { InfinityLoaderComponent } from '../shared/infinity-loader.component';
 import { MobileSessionService, SESSION_CHANGED } from './mobile-session.service';
 import { CommunicationMediaDirective } from './communication-media.directive';
 import { isEmbedded } from './embedded-host';
+import { incomingRing } from './incoming-ring';
 @Component({
   selector: 'app-session-overlay',
   standalone: true,
@@ -888,10 +889,18 @@ export class SessionOverlayComponent implements OnDestroy {
     return s.phase !== 'incoming' && !isEmbedded();
   }
   isMini(s: { phase: string }) {
-    return this.mini() && this.canMinimize(s) && !this.calls.consent();
+    return this.mini() && !incomingRing.locked() && this.canMinimize(s) && !this.calls.consent();
   }
-  minimize() {
-    this.mini.set(true);
+  async minimize() {
+    // Detrás está el resto de la app: con el teléfono bloqueado primero hay que desbloquear
+    if (incomingRing.locked()) {
+      try {
+        await incomingRing.unlock();
+      } catch {
+        return;
+      }
+    }
+    if (this.calls.session()) this.mini.set(true);
   }
   expand() {
     this.mini.set(false);

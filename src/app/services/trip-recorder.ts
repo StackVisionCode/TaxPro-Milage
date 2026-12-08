@@ -9,6 +9,8 @@ export interface RecorderStatus {
   activo: boolean;
   /** Hora (ms) en que el viaje terminó solo; 0 si no. */
   termino: number;
+  /** El ahorro de batería de Android no limita la app. */
+  sinRestricciones?: boolean;
 }
 
 interface RecorridoEnCursoPlugin {

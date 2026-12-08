@@ -166,11 +166,8 @@ const STEP_VIEW: Record<StepState, { icon: string; tone: string; label: string }
           </div>
         </header>
         @if (session.copyFileId()) {
-        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" [disabled]="openingCopy()" (click)="downloadCopy()">
-          @if (openingCopy()) {
-          <app-infinity-loader [size]="28" />
-          } @else {
-          <ion-icon name="download-outline" aria-hidden="true" />Descargar una copia }
+        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="openCopy(detail.title)">
+          <ion-icon name="document-text-outline" aria-hidden="true" />Ver mi copia
         </button>
         }
 
@@ -601,7 +598,6 @@ export class FormFillPage implements OnDestroy {
 
   readonly stepsOpen = signal(false);
   readonly leaving = signal(false);
-  readonly openingCopy = signal(false);
   readonly fileTarget = signal<FileTarget | null>(null);
   private backButton: Subscription | null = null;
   private closed = false;
@@ -782,12 +778,9 @@ export class FormFillPage implements OnDestroy {
     return parts.length ? parts.join(' · ') : null;
   }
 
-  async downloadCopy(): Promise<void> {
-    if (this.openingCopy()) return;
-    this.openingCopy.set(true);
-    const link = await this.session.copyLink();
-    if (link) await this.ui.openUrl(link);
-    this.openingCopy.set(false);
+  async openCopy(title: string): Promise<void> {
+    const fileId = this.session.copyFileId();
+    if (fileId) await this.ui.openDocument({ fileId, displayName: `${title}.pdf`, contentType: 'application/pdf' });
   }
 
   // ---------- Pasos ----------

@@ -1,0 +1,105 @@
+<header class="bar">
+  <button type="button" class="round" aria-label="Cerrar" (click)="close()">
+    <ion-icon name="close-outline" aria-hidden="true" />
+  </button>
+  <h2>{{ document.name }}</h2>
+  @if (document.downloadUrl) {
+    <button type="button" class="round" aria-label="Descargar" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        <app-infinity-loader [size]="26" aria-hidden="true" />
+      } @else {
+        <ion-icon name="download-outline" aria-hidden="true" />
+      }
+    </button>
+  }
+</header>
+@if (saveError()) {
+  <p class="v2-banner notice" role="alert">
+    <ion-icon name="alert-circle-outline" aria-hidden="true" />
+    <span>No pudimos descargar el archivo. Inténtalo de nuevo.</span>
+  </p>
+}
+<div class="stage">
+  @if (state() === 'loading') {
+    <div class="center" role="status"><app-infinity-loader [size]="72" /><span>Abriendo…</span></div>
+  } @else if (state() === 'error') {
+    <div class="center" role="alert">
+      <ion-icon class="big" name="alert-circle-outline" aria-hidden="true" />
+      <strong>No pudimos abrir este archivo</strong>
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="load()">Reintentar</button>
+    </div>
+  } @else if (kind === 'other') {
+    <div class="center">
+      <ion-icon class="big" name="document-outline" aria-hidden="true" />
+      <strong>Este tipo de archivo no se puede ver en la app</strong>
+      @if (document.downloadUrl) {
+        <span>Descárgalo para abrirlo con otra app de tu teléfono.</span>
+        <button type="button" class="v2-btn v2-btn--sm" [disabled]="saving()" (click)="save()">Descargar</button>
+      } @else {
+        <span>Tu oficina solo permite verlo. Ábrelo desde el portal web.</span>
+      }
+    </div>
+  }
+  @if (mediaUrl(); as src) {
+    @if (kind === 'video') {
+      <video [src]="src" controls controlsList="nodownload" playsinline (loadedmetadata)="state.set('ready')" (error)="fail()"></video>
+    } @else {
+      <audio [src]="src" controls controlsList="nodownload" (loadedmetadata)="state.set('ready')" (error)="fail()"></audio>
+    }
+  } @else if (zoomable) {
+    <div
+      #scroller
+      data-scroller
+      class="scroller"
+      tabindex="0"
+      (touchstart)="pinchStart($event)"
+      (touchmove)="pinchMove($event)"
+      (touchend)="pinchEnd($event)"
+      (contextmenu)="$event.preventDefault()"
+    >
+      <div class="paper" [class.paper--image]="kind === 'image'" [style.--zoom]="zoom()">
+        @if (pdf(); as blob) {
+          <app-pdf-pages [blob]="blob" [name]="document.name" [zoom]="zoom()" (ready)="state.set('ready')" (failed)="fail()" />
+        }
+        @if (image(); as src) {
+          <img [src]="src" [alt]="document.name" draggable="false" (load)="state.set('ready')" (error)="fail()" />
+        }
+        @if (html(); as content) {
+          <article class="word" [innerHTML]="content"></article>
+        }
+        @if (text(); as content) {
+          <pre>{{ content }}</pre>
+        }
+        @for (sheet of sheets(); track $index) {
+          <section class="sheet">
+            <h3>{{ sheet.name }}</h3>
+            <table>
+              <tbody>
+                @for (row of sheet.rows; track $index) {
+                  <tr>
+                    @for (cell of row; track $index) {
+                      <td>{{ cell }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (sheet.cut) {
+              <p>Se muestran las primeras {{ maxRows }} filas.</p>
+            }
+          </section>
+        }
+      </div>
+    </div>
+    @if (state() === 'ready') {
+      <div class="zoom">
+        <button type="button" class="round" aria-label="Alejar" [disabled]="zoom() <= 1" (click)="zoomBy(1 / 1.5)">
+          <ion-icon name="remove-outline" aria-hidden="true" />
+        </button>
+        <button type="button" class="round" aria-label="Acercar" [disabled]="zoom() >= maxZoom" (click)="zoomBy(1.5)">
+          <ion-icon name="add-outline" aria-hidden="true" />
+        </button>
+      </div>
+    }
+  }
+</div>

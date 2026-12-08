@@ -61,6 +61,7 @@ export class MobileSessionService {
   private signalQueues = new Map<string, Promise<void>>();
   private starting = false;
   private ringing: string | null = null;
+  private shownLocked = false;
   private background = false;
   private sfuStarting: Promise<boolean> | null = null;
   constructor() {
@@ -69,6 +70,8 @@ export class MobileSessionService {
       void App.addListener('appStateChange', (s) => this.setBackground(!s.isActive));
     ongoingCall.onHangup(() => void this.hangup().catch((e) => this.fail(e)));
     effect(() => this.syncRing());
+    effect(() => this.syncLock());
+    incomingRing.watchLock();
     incomingRing.onAnswer((answer) => void this.onRingAnswer(answer));
     this.realtime.accountChanged$.subscribe(() => this.cleanup());
     this.realtime.on<IncomingCall>('call.incoming').subscribe((dto) => {
@@ -208,31 +211,51 @@ export class MobileSessionService {
     this.ringing = id;
     if (id) incomingRing.start(id, s!.kind === 'Video');
   }
+  /** Contestada con el teléfono bloqueado: se quita la tapa con la llamada a la vista y al terminar vuelve el bloqueo. */
+  private syncLock() {
+    const shown = incomingRing.locked() && !!this.session();
+    if (shown === this.shownLocked) return;
+    this.shownLocked = shown;
+    if (!shown) {
+      if (incomingRing.locked()) incomingRing.releaseLock();
+      return;
+    }
+    // Dos cuadros: el primero pinta la llamada y el segundo confirma que ya se ve
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (this.shownLocked) incomingRing.callShown();
+      })
+    );
+  }
   async onRingAnswer(answer: RingAnswer) {
     const { callId } = answer;
     if (!this.tokens.decodeToken()) {
       incomingRing.stop(callId);
+      incomingRing.releaseLock('Abre la app e inicia sesión para contestar');
       return;
     }
     try {
-      if (answer.accion === 'aceptar') await this.answer(callId, answer.video ? 'Video' : 'Audio');
+      if (answer.accion === 'aceptar') await this.answer(callId, answer.video ? 'Video' : 'Audio', answer.oficina);
       else if (answer.accion === 'rechazar') await this.decline(callId);
       else if (answer.accion === 'terminada') this.closeIncoming(callId);
       else await this.recoverIncoming(callId);
     } catch (e) {
       const message = e instanceof Error ? e.message : 'No se pudo contestar la llamada.';
-      if (answer.accion === 'aceptar' && message !== SESSION_CHANGED) this.notice.set(message);
+      if (answer.accion === 'aceptar' && message !== SESSION_CHANGED) {
+        this.notice.set(message);
+        incomingRing.releaseLock(message);
+      }
     }
   }
   /** Contestada desde la pantalla de llamada del teléfono: la app puede estar recién abierta y sin datos. */
-  private async answer(callId: string, kind: CallKind) {
+  private async answer(callId: string, kind: CallKind, office = 'Tu oficina') {
     const s = this.session();
     if (s && s.id !== callId) return;
     if (!s) {
       if (this.starting) return;
       this.error.set(null);
       this.answering.set(true);
-      this.session.set({ id: callId, type: 'call', phase: 'incoming', title: 'Tu oficina', kind });
+      this.session.set({ id: callId, type: 'call', phase: 'incoming', title: office, kind });
       const generation = this.generation;
       try {
         const call = await this.api.callDetail(callId);
@@ -248,7 +271,12 @@ export class MobileSessionService {
     await this.accept();
   }
   private async decline(callId: string) {
-    this.closeIncoming(callId);
+    const s = this.session();
+    if (s?.id === callId) {
+      // También si ya se estaba conectando: la persona se arrepintió
+      if (s.phase !== 'incoming') return this.hangup();
+      this.cleanup();
+    }
     await this.realtime.command('call.reject', { callId, clientKey: crypto.randomUUID() });
   }
   private closeIncoming(callId: string) {

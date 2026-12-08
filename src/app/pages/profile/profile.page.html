@@ -143,7 +143,7 @@
                     </span>
                     <div class="v2-row__body">
                         <span class="setting-label">Auto-stop</span>
-                        <span class="setting-desc">Finalizar viaje después de estar detenido</span>
+                        <span class="setting-desc">Cierra el viaje si sigues detenido. Si arrancas antes de 30 min, continúa</span>
                     </div>
                     <ion-select [(ngModel)]="autoStopMinutes" (ionChange)="saveAutoStopSetting()" interface="popover"
                         aria-label="Tiempo de auto-stop">
@@ -186,6 +186,7 @@
                         aria-label="Propósito por defecto">
                         <ion-select-option value="business">Negocios</ion-select-option>
                         <ion-select-option value="medical">Médico</ion-select-option>
+                        <ion-select-option value="charity">Beneficencia</ion-select-option>
                         <ion-select-option value="moving">Mudanza</ion-select-option>
                         <ion-select-option value="personal">Personal</ion-select-option>
                     </ion-select>

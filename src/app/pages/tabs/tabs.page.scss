@@ -87,3 +87,25 @@ ion-tab-button.tab-selected ion-icon {
     animation: none !important;
   }
 }
+
+/* Pantallas estrechas o letra grande: las cinco pestañas caben sin cortarse */
+ion-tab-button {
+  flex: 1 1 0;
+  min-width: 0;
+  --padding-start: 0;
+  --padding-end: 0;
+}
+
+@media (max-width: 379px) {
+  ion-tab-bar {
+    padding-inline: 4px;
+  }
+
+  ion-tab-button ion-icon {
+    padding-inline: 12px;
+  }
+
+  ion-tab-button ion-label {
+    font-size: 11px;
+  }
+}

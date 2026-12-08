@@ -2,6 +2,7 @@ package com.taxoffix.mileage;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.os.PowerManager;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -61,6 +62,8 @@ public class RecorridoEnCursoPlugin extends Plugin {
         estado.put("viaje", viaje == null ? "" : viaje);
         estado.put("activo", viaje != null && viaje.equals(ServicioRecorrido.viajeActivo()));
         estado.put("termino", almacen.termino());
+        PowerManager energia = getContext().getSystemService(PowerManager.class);
+        estado.put("sinRestricciones", energia.isIgnoringBatteryOptimizations(getContext().getPackageName()));
         call.resolve(estado);
     }
 

@@ -136,6 +136,13 @@
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
 
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginBottom="8dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_flecha_arriba" />
+
                 <ImageButton
                     android:id="@+id/rechazar"
                     android:layout_width="76dp"
@@ -152,7 +159,7 @@
                     android:layout_marginTop="12dp"
                     android:fontFamily="@font/inter_semibold"
                     android:importantForAccessibility="no"
-                    android:text="Rechazar"
+                    android:text="Desliza para rechazar"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -165,6 +172,13 @@
                 android:layout_weight="1"
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginBottom="8dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_flecha_arriba" />
 
                 <ImageButton
                     android:id="@+id/aceptar"
@@ -182,7 +196,7 @@
                     android:layout_marginTop="12dp"
                     android:fontFamily="@font/inter_semibold"
                     android:importantForAccessibility="no"
-                    android:text="Aceptar"
+                    android:text="Desliza para contestar"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp" />
             </LinearLayout>

@@ -25,8 +25,15 @@ final class LlamadaDelSistema: NSObject {
     /// Se rechazó la que sonaba, o se colgó antes de que la app terminara de contestarla.
     var alRechazar: ((UUID) -> Void)?
 
-    /// Lo que dice la pantalla de bloqueo en una llamada entrante: sin nombres.
-    static let nombreSinPersona = "Tu oficina"
+    /// Lo que dice la pantalla de bloqueo en una llamada entrante: la oficina, nunca la persona. El nombre lo guarda
+    /// la app al cargar el perfil; el push no lo lleva.
+    static var nombreSinPersona: String { UserDefaults.standard.string(forKey: claveOficina) ?? "Tu oficina" }
+    private static let claveOficina = "timbre.nombreOficina"
+
+    static func guardarOficina(_ nombre: String?) {
+        let limpio = nombre?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        UserDefaults.standard.set(limpio.isEmpty ? nil : limpio, forKey: claveOficina)
+    }
 
     /// Llamada que suena en iOS. Se queda aquí hasta que la app la toma (`empezar`) o deja de sonar.
     private struct Entrante {
@@ -81,7 +88,7 @@ final class LlamadaDelSistema: NSObject {
     /// Si es una que iOS ya tiene, la rechaza por repetida y la de verdad sigue igual.
     func informarSinSonar(_ id: UUID, alInformar: @escaping () -> Void) {
         let proveedor = self.proveedor
-        proveedor.reportNewIncomingCall(with: id, update: Self.datos(nombre: Self.nombreSinPersona, conVideo: false)) { error in
+        proveedor.reportNewIncomingCall(with: id, update: Self.datos(nombre: "Tu oficina", conVideo: false)) { error in
             if error == nil { proveedor.reportCall(with: id, endedAt: nil, reason: .remoteEnded) }
             alInformar()
         }

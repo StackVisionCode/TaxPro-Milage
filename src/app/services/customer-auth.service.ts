@@ -1,5 +1,6 @@
 import { MobileSessionService } from '../communication/mobile-session.service';
 import { MobilePushService } from '../communication/mobile-push.service';
+import { incomingRing } from '../communication/incoming-ring';
 import { isPendingTrackingStorageKey } from './tracking-storage-keys';
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, Injector, OnDestroy } from '@angular/core';
@@ -10,6 +11,7 @@ import {
   catchError,
   from,
   map,
+  merge,
   Observable,
   of,
   Subject,
@@ -85,7 +87,9 @@ export class CustomerAuthService implements OnDestroy {
 
 
     if (Capacitor.isNativePlatform()) {
-      this.biometricCopy.follow(this.customerTokenService.token$, () => ({
+      // Con el teléfono bloqueado la copia no se puede guardar: se pone al día al desbloquear
+      const unlocked$ = incomingRing.unlocked$.pipe(map(() => this.customerTokenService.token));
+      this.biometricCopy.follow(merge(this.customerTokenService.token$, unlocked$), () => ({
         refreshToken: this.customerTokenService.refreshToken,
         email: this.customerTokenService.getCustomerEmailFromToken(),
         sessionExpiresAtUtc: this.customerTokenService.sessionExpiresAtUtc,
@@ -213,6 +217,7 @@ export class CustomerAuthService implements OnDestroy {
           this.applicationAccess.set(response.applicationAccess);
           this.currentCustomerSubject.next(customer);
           this.injector.get(SessionEndService).rememberOffice(response.tenant?.subDomain);
+          incomingRing.office(response.tenant?.name ?? '');
           return customer;
         }),
         catchError((error) => {

@@ -702,3 +702,14 @@ body.dark { --ion-color-primary: #90bfff; --ion-color-primary-contrast: #102039;
 
 /* Sistema de diseño v2 */
 @import "./theme/v2.scss";
+
+// Visor de documentos: pantalla completa también en tabletas
+.document-viewer-modal {
+  --width: 100%;
+  --height: 100%;
+  --border-radius: 0;
+}
+// Con el teléfono bloqueado solo se ve la llamada, nunca una ventana que quedó abierta
+ion-app:has(.behind-lock) > :is(ion-modal, ion-alert, ion-action-sheet, ion-popover) {
+  visibility: hidden;
+}

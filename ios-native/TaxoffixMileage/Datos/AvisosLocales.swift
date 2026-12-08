@@ -15,6 +15,7 @@ import UserNotifications
 //   · notificación del portal           ← evento `notification.received`
 //   · llamada entrante                  ← `ServicioLlamadas.entrante`
 //   · conducción sin recorrido en curso ← `ServicioTracking.conduccionDetectada` (solo con la app en segundo plano)
+//   · vehículo detenido en un recorrido ← `ServicioTracking.vehiculoDetenido`
 //   · recorrido cerrado por auto-stop   ← `ServicioTracking.ultimoViajeGuardado` (solo con la app en segundo plano)
 //
 // Cada aviso guarda la cuenta (`account` = `SesionCliente.identidad`, el `accountKey` de la app híbrida) y la
@@ -41,6 +42,7 @@ enum SeccionAviso: String {
 /// Lo que se publica: textos, identificador (un aviso con el mismo id sustituye al anterior) y datos para el toque.
 struct ContenidoAviso: Equatable {
     static let idConduccion = "conduccion-detectada"
+    static let idParada = "recorrido-detenido"
     static let largoMaximo = 140
 
     var id: String
@@ -100,6 +102,9 @@ struct ContenidoAviso: Equatable {
     static let conduccion = ContenidoAviso(id: idConduccion, seccion: .tracking, titulo: "¿Estás conduciendo?",
                                            cuerpo: "Toca para registrar las millas de este viaje.")
 
+    static let parada = ContenidoAviso(id: idParada, seccion: .tracking, titulo: "¿Ya llegaste?",
+                                       cuerpo: "Tu recorrido sigue abierto. Si vuelves a arrancar continúa; si no, se cierra solo.")
+
     /// Recorrido que cerró el auto-stop: "12.4 mi · Negocios".
     static func recorrido(id: String, millas: Double, proposito: PropositoViaje) -> ContenidoAviso {
         ContenidoAviso(id: "recorrido-\(id)", seccion: .historial, titulo: "Recorrido guardado",
@@ -140,6 +145,7 @@ final class AvisosLocales: NSObject {
     @ObservationIgnored private var escuchas: [Task<Void, Never>] = []
     @ObservationIgnored private var idLlamadaAvisada: String?
     @ObservationIgnored private var conduccionVista = false
+    @ObservationIgnored private var paradaVista = false
     @ObservationIgnored private var idViajeVisto: String?
     @ObservationIgnored private var insigniaPuesta: Int?
     @ObservationIgnored private var pruebaLanzada = false
@@ -182,6 +188,8 @@ final class AvisosLocales: NSObject {
         self.estadoApp = estadoApp
         centro.delegate = self
         idViajeVisto = tracking.ultimoViajeGuardado?.id
+        // Si la app se cerró durante la espera, el recorrido vuelve en pausa y el aviso ya no dice la verdad
+        retirar(ContenidoAviso.idParada)
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.refrescarPermiso() }
         }
@@ -313,8 +321,9 @@ final class AvisosLocales: NSObject {
     }
 
     private func seguirTracking() {
-        let (conduccion, viaje, automatico) = withObservationTracking {
-            (tracking.conduccionDetectada && !tracking.estado.isTracking, tracking.ultimoViajeGuardado, tracking.ultimoCierreAutomatico)
+        let (conduccion, parada, viaje, automatico) = withObservationTracking {
+            (tracking.conduccionDetectada && !tracking.estado.isTracking, tracking.vehiculoDetenido,
+             tracking.ultimoViajeGuardado, tracking.ultimoCierreAutomatico)
         } onChange: { [weak self] in
             Task { @MainActor in self?.seguirTracking() }
         }
@@ -326,6 +335,10 @@ final class AvisosLocales: NSObject {
                 // Con la app al frente la pantalla ya propone iniciar el recorrido
                 publicar(.conduccion)
             }
+        }
+        if parada != paradaVista {
+            paradaVista = parada
+            if parada { publicar(.parada) } else { retirar(ContenidoAviso.idParada) }
         }
         if let viaje, viaje.id != idViajeVisto {
             idViajeVisto = viaje.id
@@ -471,7 +484,7 @@ final class AvisosLocales: NSObject {
     // MARK: Aviso de prueba
 
     #if DEBUG
-    /// `-uiAvisoPrueba <chat|aviso|documento|llamada|conduccion|recorrido>`: pide el permiso y publica ese aviso de ejemplo
+    /// `-uiAvisoPrueba <chat|aviso|documento|llamada|conduccion|parada|recorrido>`: pide el permiso y publica ese aviso de ejemplo
     /// 5 segundos después (para verlo en el simulador: manda la app a segundo plano antes).
     private func lanzarAvisoDePrueba() {
         guard !pruebaLanzada, let nombre = UserDefaults.standard.string(forKey: "uiAvisoPrueba"),
@@ -504,6 +517,8 @@ final class AvisosLocales: NSObject {
             return .llamada(LlamadaEntrante(callId: "prueba", kind: "Video", callerUserId: "oficina"))
         case "conduccion":
             return .conduccion
+        case "parada":
+            return .parada
         case "recorrido":
             return .recorrido(id: "prueba", millas: 12.4, proposito: .negocios)
         default:
