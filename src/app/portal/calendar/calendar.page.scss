@@ -1,0 +1,505 @@
+// Calendario del portal: solo lo propio de esta pantalla (lo demás viene de theme/v2.scss).
+
+.cal-page {
+  padding-bottom: 0;
+}
+
+// Semana / Mes / Agenda: píldora de vidrio con la opción activa rellena de azul.
+.cal-segment {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.cal-segment__btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--v2-sub);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-active {
+    background: var(--v2-primary);
+    color: #fff;
+  }
+}
+
+.cal-bleed {
+  margin: 0 calc(var(--v2-gutter) * -1);
+  padding: 0 var(--v2-gutter);
+}
+
+.cal-clear {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--v2-muted);
+  font-size: 20px;
+}
+
+// ---- Semana ----
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--v2-card);
+  color: var(--v2-ink);
+
+  &__dow {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--v2-muted);
+  }
+
+  &__num {
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Punto si el día tiene algo; el número si son varias cosas.
+  &__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--v2-primary);
+  }
+
+  &__count {
+    min-width: 14px;
+    height: 14px;
+    padding: 0 4px;
+    border-radius: 7px;
+    background: var(--v2-primary);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 14px;
+  }
+
+  &.is-today &__dow {
+    color: var(--v2-primary);
+  }
+
+  &.is-active {
+    background: var(--v2-primary);
+    color: #fff;
+
+    .cal-day__dow {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .cal-day__dot {
+      background: #fff;
+    }
+
+    .cal-day__count {
+      background: #fff;
+      color: var(--v2-primary);
+    }
+  }
+}
+
+// ---- Mes ----
+.cal-month {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cal-month__head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--v2-muted);
+  text-align: center;
+}
+
+.cal-month__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  overflow: hidden;
+  border-radius: var(--v2-radius-card);
+  background: var(--v2-card);
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 78px;
+  padding: 5px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-ink);
+  text-align: left;
+
+  &__num {
+    align-self: center;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 22px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Hasta 2 entradas y "+N más".
+  &__entry {
+    display: block;
+    padding: 0 3px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &.sky {
+      background: var(--v2-sky);
+      color: var(--v2-sky-ink);
+    }
+
+    &.lilac {
+      background: var(--v2-lilac);
+      color: var(--v2-lilac-ink);
+    }
+
+    &.butter {
+      background: var(--v2-butter);
+      color: var(--v2-butter-ink);
+    }
+
+    &.neutral {
+      background: var(--v2-bg);
+      color: var(--v2-muted);
+    }
+
+    &.is-cancelled {
+      text-decoration: line-through;
+    }
+  }
+
+  &__more {
+    font-size: 9px;
+    font-weight: 600;
+    color: var(--v2-primary);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &.is-out {
+    background: rgba(244, 245, 247, 0.6);
+
+    .cal-cell__num {
+      color: rgba(107, 114, 128, 0.55);
+    }
+  }
+
+  &.is-active {
+    background: var(--v2-primary-soft);
+  }
+
+  &.is-today .cal-cell__num {
+    background: var(--v2-primary);
+    color: #fff;
+    font-weight: 700;
+  }
+}
+
+.cal-today-title {
+  color: var(--v2-primary);
+}
+
+// ---- Tarjeta de una entrada: reunión lila, vencimiento mantequilla, cita blanca ----
+.cal-nothing {
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--v2-radius-card);
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+  color: var(--v2-muted);
+}
+
+.cal-entry {
+  --entry-ink: var(--v2-ink);
+  --entry-sub: var(--v2-muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--v2-radius-card);
+  background: var(--v2-card);
+
+  &.lilac {
+    --entry-ink: var(--v2-lilac-ink);
+    --entry-sub: rgba(74, 37, 120, 0.75);
+    background: var(--v2-lilac);
+  }
+
+  &.butter {
+    --entry-ink: var(--v2-butter-ink);
+    --entry-sub: rgba(138, 106, 0, 0.75);
+    background: var(--v2-butter);
+  }
+
+  &.is-cancelled {
+    --entry-ink: var(--v2-muted);
+    border: 1px dashed #d5d9e0;
+
+    .cal-entry__title {
+      text-decoration: line-through;
+    }
+  }
+
+  &__main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--entry-ink);
+    text-align: left;
+  }
+
+  &__time {
+    flex: 0 0 76px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    white-space: nowrap;
+  }
+
+  &__clock {
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+
+    small {
+      font-size: 10px;
+      font-weight: 500;
+    }
+  }
+
+  &__note {
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  &__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  &__sub {
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--entry-sub);
+    overflow-wrap: anywhere;
+  }
+
+  // Con sala abierta: píldora oscura "Unirse".
+  &__join {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--v2-lilac-ink);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+// ---- Resultados de la búsqueda ----
+.cal-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-gap);
+
+  &.is-stale {
+    opacity: 0.6;
+  }
+}
+
+.cal-result {
+  align-items: flex-start;
+
+  &:disabled {
+    opacity: 1;
+  }
+
+  &__dot {
+    flex: 0 0 10px;
+    height: 10px;
+    margin-top: 6px;
+    border-radius: 5px;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+
+  .is-cancelled {
+    color: var(--v2-muted);
+    text-decoration: line-through;
+  }
+
+  &__when {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--v2-sub);
+  }
+
+  &__meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v2-row__chevron,
+  app-infinity-loader {
+    align-self: center;
+  }
+}
+
+.cal-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--v2-muted);
+  text-align: center;
+}
+
+// ---- Pie fijo: zona y reserva ----
+.cal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: auto calc(var(--v2-gutter) * -1) 0;
+  padding: 18px var(--v2-gutter) calc(var(--ion-safe-area-bottom, 0px) + 12px);
+  background: linear-gradient(180deg, rgba(244, 245, 247, 0) 0, var(--v2-bg) 30%);
+}
+
+.cal-not-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--v2-card);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--v2-sub);
+
+  ion-icon {
+    flex: 0 0 auto;
+    font-size: 18px;
+    color: var(--v2-muted);
+  }
+
+  span {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--v2-primary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+// ---- Aviso flotante ("Tu cita fue cancelada.") ----
+.cal-toast {
+  top: calc(var(--ion-safe-area-top, 0px) + 8px);
+  left: var(--v2-gutter);
+  right: var(--v2-gutter);
+  z-index: 20;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--v2-gutter));
+  padding: 12px 18px;
+  border-radius: 22px;
+  background: rgba(17, 19, 24, 0.92);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  animation: cal-toast-in 0.2s ease-out;
+}
+
+@keyframes cal-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+// ---- Hoja del detalle ----
+ion-modal.cal-sheet {
+  --background: var(--v2-bg);
+  --border-radius: 28px 28px 0 0;
+  --height: 92%;
+}

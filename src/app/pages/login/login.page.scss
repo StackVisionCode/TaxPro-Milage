@@ -1,490 +1,583 @@
-.login-container {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    min-height: 100%;
-    padding: 24px;
-    background: white;
+/**
+ * Login v2 — "Registra / Deduce / Ahorra" sobre blanco que se funde en azul.
+ * Fuente: milage.pen (xAUnX, eH0Tk). Tokens y clases base en src/theme/v2.scss.
+ *
+ * El degradado vive en .login (se desplaza con el contenido) y sus paradas se
+ * calculan a partir del lema, así el formulario siempre queda sobre azul aunque
+ * el teclado o una pantalla pequeña obliguen a hacer scroll.
+ */
+
+ion-content.login-content {
+  /* Solo se ve en el rebote del scroll: blanco arriba, azul abajo */
+  --background: linear-gradient(180deg, #ffffff 0, #ffffff 50%, #1257e6 50%, #1257e6 100%);
+  --color: #ffffff;
+  /* global.scss reserva 110px para la barra de pestañas; aquí no hay barra */
+  --padding-bottom: 0px !important;
 }
 
-.login-logo-text {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 40px;
-    text-align: center;
+.login {
+  --login-hero-top: calc(var(--ion-safe-area-top, env(safe-area-inset-top, 0px)) + clamp(16px, 5.5vh, 48px));
+  --login-hero-fs: clamp(28px, 5vh, 42px);
+  --login-hero-gap: clamp(4px, 1.8vh, 15px);
+  /* Punto donde el blanco empieza a teñirse: justo encima de "Ahorra" */
+  --login-fade: calc(var(--login-hero-top) + 2.1 * var(--login-hero-fs) + 2 * var(--login-hero-gap));
 
-    .logo-icon {
-        font-size: 4rem;
-        margin-bottom: 12px;
-        filter: grayscale(100%) brightness(200%);
-    }
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding-bottom: calc(var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + 16px);
+  background: linear-gradient(
+    180deg,
+    #ffffff 0,
+    #ffffff var(--login-fade),
+    #7cc8ff calc(var(--login-fade) + 1.8 * var(--login-hero-fs)),
+    #2494f5 calc(var(--login-fade) + 4.4 * var(--login-hero-fs)),
+    #1257e6 100%
+  );
+  color: #ffffff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-    h2 {
-        font-size: 2rem;
-        font-weight: 800;
-        color: white;
-        margin: 0;
-        letter-spacing: -0.5px;
-        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-    }
+  > * {
+    position: relative;
+    z-index: 1;
+  }
 }
 
-.login-card {
-    background: transparent;
-    padding: 32px 24px;
-    width: 100%;
-    max-width: 380px;
-    margin-bottom: 150px;
+/* ---------- Lema decorativo animado ---------- */
+.login-hero {
+  --hero-row: calc(1.2 * var(--login-hero-fs) + var(--login-hero-gap));
+  --hero-indent: 52px; /* icono de 40px + 12px de separación */
+
+  position: relative;
+  flex: 0 0 auto;
+  height: calc(3 * var(--hero-row));
+  margin: var(--login-hero-top) 24px 0
+    calc(var(--ion-safe-area-left, env(safe-area-inset-left, 0px)) + 40px);
+  /* Deja la franja de transición libre antes del bloque sobre azul */
+  margin-bottom: calc(2.2 * var(--login-hero-fs));
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Cada palabra ocupa una fila y sube una por segundo. Las filas "in", "out" y "hidden"
+   quedan fuera de vista, así ninguna palabra salta: entra desde abajo y sale por arriba. */
+.login-hero__word {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  font-size: var(--login-hero-fs);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -1px;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transition:
+    transform 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    color 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+
+  &[data-pos='out'] {
+    transform: translate3d(0, calc(-0.9 * var(--hero-row)), 0);
+    color: rgba(17, 19, 24, 0.1);
+    opacity: 0;
+  }
+
+  &[data-pos='top'] {
+    transform: translate3d(0, 0, 0);
+    color: rgba(17, 19, 24, 0.1);
+    opacity: 1;
+  }
+
+  &[data-pos='mid'] {
+    transform: translate3d(var(--hero-indent), var(--hero-row), 0);
+    color: var(--v2-ink);
+    opacity: 1;
+  }
+
+  &[data-pos='bottom'] {
+    transform: translate3d(0, calc(2 * var(--hero-row)), 0);
+    color: rgba(255, 255, 255, 0.6);
+    opacity: 1;
+  }
+
+  &[data-pos='in'] {
+    transform: translate3d(0, calc(2.9 * var(--hero-row)), 0);
+    color: rgba(255, 255, 255, 0.6);
+    opacity: 0;
+  }
+
+  /* Vuelta invisible de arriba a abajo: sin transición */
+  &[data-pos='hidden'] {
+    transform: translate3d(0, calc(2.9 * var(--hero-row)), 0);
+    color: rgba(255, 255, 255, 0.6);
+    opacity: 0;
+    transition: none;
+  }
+}
+
+.login-hero__tile {
+  position: absolute;
+  top: calc(var(--hero-row) + (1.2 * var(--login-hero-fs) - 40px) / 2);
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4aa9ff 0%, #1466ff 100%);
+  box-shadow: 0 8px 18px rgba(20, 102, 255, 0.28);
+  color: #ffffff;
+
+  /* Un icono por palabra, apilados: el de la palabra del centro entra girando y el anterior sale */
+  ion-icon {
+    position: absolute;
+    font-size: 20px;
+    opacity: 0;
+    transform: scale(0.4) rotate(-45deg);
+    transition: opacity 0.45s ease, transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+
+    &.is-on {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-hero__word,
+  .login-hero__tile ion-icon {
+    transition: none;
+  }
+}
+
+/* ---------- Bloque sobre azul ---------- */
+.login-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 16px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 0 calc(var(--ion-safe-area-right, env(safe-area-inset-right, 0px)) + 24px) 0
+    calc(var(--ion-safe-area-left, env(safe-area-inset-left, 0px)) + 24px);
+}
+
+.login-logo {
+  display: block;
+  width: 150px;
+  max-width: 60%;
+  height: auto;
+}
+
+.login-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .login-title {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: #1a365d;
-    text-align: center;
-    margin: 0 0 8px 0;
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  color: #ffffff;
 }
 
 .login-subtitle {
-    font-size: 0.875rem;
-    color: #718096;
-    text-align: center;
-    margin: 0 0 32px 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
 }
 
-.taxpro-input {
-    --background: #f7fafc;
-    --border-radius: 12px;
-    --border-color: #e2e8f0;
-    --border-width: 1px;
-    --padding-start: 16px;
-    --padding-end: 16px;
-    --highlight-color-focused: #1a365d;
-    margin-bottom: 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    --color: #1a202c;
-    --placeholder-color: #a0aec0;
-    --placeholder-opacity: 1;
-    color: #1a202c;
+/* ---------- Formulario ---------- */
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
 }
 
-.taxpro-input input {
-    color: #1a202c !important;
+ion-input.login-field {
+  --background: transparent;
+  --color: #ffffff;
+  --placeholder-color: #ffffff;
+  --placeholder-opacity: 0.85;
+  --padding-start: 18px;
+  --padding-end: 8px;
+  --padding-top: 0;
+  --padding-bottom: 0;
+  --border-width: 0;
+  --border-color: transparent;
+  --highlight-height: 0;
+  --highlight-color-focused: transparent;
+  --highlight-color-valid: transparent;
+  --highlight-color-invalid: transparent;
+  /* El ojo y la "x" de borrar heredan estos colores */
+  --ion-color-primary: #ffffff;
+  --ion-color-primary-rgb: 255, 255, 255;
+  --ion-text-color: #ffffff;
+  --ion-text-color-rgb: 255, 255, 255;
+  --ion-text-color-step-400: #ffffff;
+  --ion-color-step-600: #ffffff;
+
+  min-height: 54px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 27px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  caret-color: #ffffff;
+  font-size: 16px;
+  font-weight: 500;
+  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+
+  &.has-focus {
+    border-color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  ion-icon[slot='start'] {
+    margin-inline: 0 12px;
+    font-size: 20px;
+    color: #ffffff;
+  }
+
+  ion-input-password-toggle {
+    --ion-color-primary: #ffffff;
+    --ion-color-primary-rgb: 255, 255, 255;
+    color: #ffffff;
+  }
 }
 
-.taxpro-input ion-icon {
-    color: #718096;
-    margin-right: 8px;
+/* El <input> nativo lo crea Ionic: evita el fondo amarillo/blanco del autocompletado */
+:host ::ng-deep ion-input.login-field input:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  transition: background-color 9999s ease-out 0s;
 }
 
-.error-text {
-    color: #e53e3e;
-    font-size: 0.75rem;
-    margin: -4px 0 12px 4px;
+.login-form.is-busy ion-input.login-field {
+  opacity: 0.6;
 }
 
-.error-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: #fed7d7;
-    color: #c53030;
-    padding: 12px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-    font-size: 0.875rem;
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0;
+  padding: 0 18px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #ffffff;
+
+  ion-icon {
+    flex: 0 0 auto;
+    font-size: 16px;
+  }
 }
 
-.error-banner ion-icon {
-    font-size: 1.25rem;
-    flex-shrink: 0;
+.login-banner {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--v2-rose-ink);
+  font-weight: 600;
 }
 
-.btn-taxpro {
-    --background: linear-gradient(135deg, #1a365d, #3182ce);
-    --border-radius: 12px;
-    --box-shadow: 0 4px 15px rgba(26, 54, 93, 0.3);
-    font-weight: 600;
-    text-transform: none;
-    height: 48px;
-    margin-top: 16px;
+/* ---------- Botones ---------- */
+.login-submit {
+  height: 54px;
+  border-radius: 27px;
+  background: #ffffff;
+  color: var(--v2-ink);
+  box-shadow: 0 10px 24px rgba(10, 46, 140, 0.22);
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  &:disabled,
+  &[disabled] {
+    opacity: 0.6;
+    box-shadow: none;
+  }
+
+  /* Mientras entra, el botón sigue lleno y el infinito sustituye al icono */
+  &.is-loading {
+    opacity: 1;
+    box-shadow: 0 10px 24px rgba(10, 46, 140, 0.22);
+  }
 }
 
-.separator {
-    display: flex;
-    align-items: center;
-    margin: 24px 0;
+.login-biometric {
+  height: 54px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 27px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  &:active {
+    filter: none;
+    background: rgba(255, 255, 255, 0.3);
+  }
 }
 
-.separator::before,
-.separator::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: #e2e8f0;
-}
-
-.separator span {
-    padding: 0 16px;
-    color: #718096;
-    font-size: 0.875rem;
-}
-
-.biometric-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 20px;
-    background: #f7fafc;
-    border-radius: 16px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    border: 2px solid transparent;
-}
-
-.biometric-btn:hover,
-.biometric-btn:active {
-    background: #edf2f7;
-    border-color: #1a365d;
-}
-
-.biometric-btn ion-icon {
-    font-size: 2.5rem;
-    color: #1a365d;
-}
-
-.biometric-btn span {
-    font-size: 0.875rem;
-    color: #4a5568;
-    font-weight: 500;
+.biometric-hint {
+  margin: -6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .version-text {
-    margin-top: 32px;
-    color: #94a3b8;
-    font-size: 0.75rem;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
 }
 
-.fade-in {
-    animation: fadeIn 0.3s ease-in-out;
+/* ---------- Selección de oficina ---------- */
+.offices-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
+.login-back {
+  width: 44px;
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
 
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+  &:active {
+    background: rgba(255, 255, 255, 0.35);
+  }
 }
 
-ion-spinner {
-    --color: white;
+.office-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-/* ============================================================
-   COMPANY SELECTION
-   ============================================================ */
-.company-selection-card {
-    width: 100%;
-    max-width: 420px;
-    padding: 24px;
+.office-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--v2-radius-card);
+  background: var(--v2-card);
+  box-shadow: 0 10px 24px rgba(10, 46, 140, 0.16);
+  color: var(--v2-ink);
+  font-family: inherit;
+  text-align: left;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  &.disabled,
+  &:disabled {
+    opacity: 0.7;
+    pointer-events: none;
+  }
 }
 
-.company-header {
-    display: flex;
-    align-items: flex-start;
+.office-card__tile {
+  text-transform: uppercase;
+}
+
+.office-card__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.office-card__name {
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--v2-ink);
+  overflow-wrap: anywhere;
+}
+
+.office-card__location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--v2-muted);
+  overflow-wrap: anywhere;
+
+  ion-icon {
+    flex: 0 0 auto;
+    font-size: 14px;
+  }
+}
+
+.office-card__note {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #1d4fb8;
+}
+
+.office-card__loader {
+  flex: 0 0 auto;
+}
+
+.office-card__chevron {
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: #c9cdd6;
+}
+
+/* ---------- Pantallas bajas / teclado abierto ---------- */
+@media (max-height: 620px) {
+  /* Sin sitio para tres filas: la de arriba se oculta y el lema sube una fila */
+  .login-hero {
+    margin-top: calc(var(--login-hero-top) - var(--hero-row));
+  }
+
+  .login-hero__word[data-pos='top'] {
+    opacity: 0;
+  }
+
+  .login {
+    --login-fade: calc(var(--login-hero-top) + 0.9 * var(--login-hero-fs) + var(--login-hero-gap));
+  }
+
+  .login-body {
     gap: 12px;
-    margin-bottom: 24px;
+  }
+
+  .login-title {
+    font-size: 24px;
+  }
 }
 
-.company-back-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: #f7fafc;
-    border: 1px solid #e2e8f0;
-    cursor: pointer;
-    flex-shrink: 0;
-    margin-top: 2px;
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 
-    ion-icon {
-        font-size: 1.2rem;
-        color: #1a365d;
-    }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.company-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #1a365d;
-    margin: 0 0 4px 0;
+/* global.scss conserva un `.login-logo` antiguo (sombra, radio y margen): se anula aquí */
+.login-logo {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.company-subtitle {
-    font-size: 0.8rem;
-    color: #718096;
-    margin: 0;
+/* Logo, titular y subtítulo comparten el mismo borde izquierdo (milage.pen › xAUnX):
+   12px hacia dentro respecto a los campos. global.scss los centraba con reglas antiguas. */
+.login-logo {
+  margin-left: 12px;
 }
 
-.company-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+.login-heading {
+  padding: 0 12px;
+  align-items: flex-start;
 }
 
-.company-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 16px;
-    background: #f7fafc;
-    border: 2px solid #e2e8f0;
-    border-radius: 14px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-
-    &:active {
-        transform: scale(0.98);
-        border-color: #1a365d;
-        background: #edf2f7;
-    }
-
-    &.disabled {
-        opacity: 0.6;
-        pointer-events: none;
-    }
+.login-title,
+.login-subtitle {
+  text-align: left;
 }
 
-.company-logo-wrapper {
-    flex-shrink: 0;
+/* Símbolo biométrico: Face ID en iPhone, huella en Android */
+.login-biometric__glyph {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
+}
+/* Aviso de cierre de sesión y enlace "¿Olvidaste tu contraseña?" */
+.login-notice {
+  color: var(--v2-ink, #111318);
 }
 
-.company-logo {
-    width: 50px;
-    height: 50px;
-    border-radius: 12px;
-    object-fit: cover;
+.login-notice ion-icon {
+  color: #057bc1;
 }
 
-.company-logo-placeholder {
-    width: 50px;
-    height: 50px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #1a365d, #3182ce);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    span {
-        color: white;
-        font-size: 1.1rem;
-        font-weight: 700;
-    }
+.forgot-link {
+  display: block;
+  margin: 0 auto;
+  padding: 6px 10px;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.company-info {
-    flex: 1;
-    min-width: 0;
+.forgot-hint {
+  margin: -8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.85);
 }
 
-.company-name {
-    font-size: 0.95rem;
+/* Oficina sin acceso a la app y acciones del aviso (abrir el portal, exportar viajes) */
+.office-card.unavailable {
+  opacity: 0.6;
+}
+
+.office-card__status {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--v2-muted);
+}
+
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 22px;
+    background: none;
+    font: inherit;
+    font-size: 14px;
     font-weight: 600;
-    color: #1a202c;
-    margin: 0 0 2px 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.company-location {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.78rem;
-    color: #718096;
-    margin: 0 0 2px 0;
-
-    ion-icon {
-        font-size: 0.85rem;
-        flex-shrink: 0;
-    }
-}
-
-.company-user {
-    font-size: 0.75rem;
-    color: #a0aec0;
-    margin: 0;
-}
-
-.company-spinner {
-    --color: #1a365d;
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-/* ============================================================
-   DARK MODE
-   ============================================================ */
-:host-context(body.dark) {
-
-    /* Container */
-    .login-container {
-        background: #121212;
-    }
-
-    /* Logo and Text */
-    .login-logo-text {
-        .logo-icon {
-            filter: grayscale(100%) brightness(150%);
-        }
-
-        h2 {
-            color: #ffffff;
-        }
-    }
-
-    /* Title and Subtitle */
-    .login-title {
-        color: #ffffff;
-    }
-
-    .login-subtitle {
-        color: #b0b0b0;
-    }
-
-    /* Inputs */
-    .taxpro-input {
-        --background: #2d3748;
-        --border-color: #4a5568;
-        --color: #ffffff;
-        --placeholder-color: #94a3b8;
-        background: #2d3748;
-        border-color: #4a5568;
-        color: #ffffff;
-
-        input {
-            color: #ffffff !important;
-        }
-
-        ion-icon {
-            color: #94a3b8;
-        }
-    }
-
-    /* Error Elements */
-    .error-text {
-        color: #f87171;
-    }
-
-    .error-banner {
-        background: rgba(248, 113, 113, 0.2);
-        color: #f87171;
-        border: 1px solid #f87171;
-    }
-
-    /* Primary Button */
-    .btn-taxpro {
-        --background: linear-gradient(135deg, #60a5fa, #3b82f6);
-        --box-shadow: 0 4px 15px rgba(96, 165, 250, 0.4);
-    }
-
-    /* Separator */
-    .separator {
-
-        &::before,
-        &::after {
-            background: #4a5568;
-        }
-
-        span {
-            color: #94a3b8;
-        }
-    }
-
-    /* Biometric Button */
-    .biometric-btn {
-        background: #2d3748;
-        border-color: #4a5568;
-
-        &:hover,
-        &:active {
-            background: #374151;
-            border-color: #60a5fa;
-        }
-
-        ion-icon {
-            color: #60a5fa;
-        }
-
-        span {
-            color: #d1d5db;
-        }
-    }
-
-    /* Version Text */
-    .version-text {
-        color: #6b7280;
-    }
-
-    /* Company Selection */
-    .company-back-btn {
-        background: #2d3748;
-        border-color: #4a5568;
-
-        ion-icon {
-            color: #60a5fa;
-        }
-    }
-
-    .company-title {
-        color: #ffffff;
-    }
-
-    .company-subtitle {
-        color: #94a3b8;
-    }
-
-    .company-card {
-        background: #2d3748;
-        border-color: #4a5568;
-
-        &:active {
-            border-color: #60a5fa;
-            background: #374151;
-        }
-    }
-
-    .company-logo-placeholder {
-        background: linear-gradient(135deg, #60a5fa, #3b82f6);
-    }
-
-    .company-name {
-        color: #ffffff;
-    }
-
-    .company-location {
-        color: #94a3b8;
-    }
-
-    .company-user {
-        color: #6b7280;
-    }
-
-    .company-spinner {
-        --color: #60a5fa;
-    }
+    color: #fff;
+  }
 }

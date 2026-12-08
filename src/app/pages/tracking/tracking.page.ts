@@ -1,7 +1,13 @@
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MobileTripSyncService } from '../../services/mobile-trip-sync.service';
-import { firstValueFrom } from 'rxjs';
+import { ApplicationAccessStore, mobileAccessRejection, captureBlockedMessage } from '../../services/application-access';
+import { AppAccessBannerComponent } from '../../components/app-access-banner/app-access-banner.component';
+import { firstValueFrom, timeout } from 'rxjs';
 import { TripService } from '../../services/trip.service';
+import { tripRecorder } from '../../services/trip-recorder';
+import { liveDeductionText } from '../../services/trip-deduction';
 /**
  * ============================================================
  * TRACKING PAGE - Página Principal de Seguimiento GPS
@@ -60,6 +66,7 @@ import {
   playOutline,
   pauseOutline,
   stopOutline,
+  stop,
   locationOutline,
   navigateOutline,
   timeOutline,
@@ -75,22 +82,25 @@ import {
   warningOutline,
 } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
-import { GeoJSONSource, Map, Marker } from 'mapbox-gl/esm';
+import { GeoJSONSource, Map, Marker } from '../../shared/mapbox';
 
 import { GpsTrackingService } from '../../services/gps-tracking.service';
 import { TrackingState, TripPurpose, GpsPoint } from '../../models/interfaces';
 import { environment } from '../../../environments/environment';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
+
+const LOCATION_NOTICE_KEY = 'location_notice_accepted';
 
 @Component({
   selector: 'app-tracking',
   standalone: true,
   imports: [
+    AppAccessBannerComponent,
     FormsModule,
     IonContent,
-    IonButton,
     IonIcon,
-    IonSpinner,
     IonToast,
+    InfinityLoaderComponent,
   ],
   templateUrl: './tracking.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -142,6 +152,7 @@ export class TrackingPage implements OnInit, OnDestroy {
       playOutline,
       pauseOutline,
       stopOutline,
+      stop,
       locationOutline,
       navigateOutline,
       timeOutline,
@@ -160,10 +171,12 @@ export class TrackingPage implements OnInit, OnDestroy {
 
   private tripsApi = inject(TripService);
   private syncQueue=inject(MobileTripSyncService);
+  private applicationAccess = inject(ApplicationAccessStore);
   readonly pendingSync=toSignal(this.syncQueue.pendingCount$, {initialValue:0});
   readonly syncError=toSignal(this.syncQueue.error$, {initialValue:null});
-  private officeRate: number|null = null;
-  private officeCurrency: string|null = null;
+  private interruptionSubscription: Subscription | null = null;
+  private irsRate: number|null = null;
+  private irsRateTripId: string|undefined;
   async ngOnInit() {
     console.log('🗺️ TrackingPage: Inicializando...');
 
@@ -172,12 +185,17 @@ export class TrackingPage implements OnInit, OnDestroy {
       this.gpsTrackingService.trackingState$.subscribe((state) => {
         console.log('📍 Estado de tracking actualizado:', state);
         this.trackingState.set(state);
+        this.loadRateOfRestoredTrip(state);
 
         // Actualizar el mapa con la nueva posición
         if (state.routePoints.length > 0) {
           this.updateMapWithRoute(state.routePoints);
         }
       });
+
+    this.interruptionSubscription = this.gpsTrackingService.interrupted$.subscribe((interrupted) => {
+      if (interrupted) void this.explainInterruption();
+    });
 
     // Suscribirse a la detección de conducción
     this.drivingDetectionSubscription =
@@ -191,6 +209,11 @@ export class TrackingPage implements OnInit, OnDestroy {
     await this.loadMapbox();
   }
 
+  /** La pestaña pudo estar oculta al crear el mapa: se reajusta al tamaño real al entrar. */
+  ionViewDidEnter() {
+    this.map?.resize();
+  }
+
   ngOnDestroy() {
     // Limpiar subscripciones
     if (this.trackingSubscription) {
@@ -199,6 +222,7 @@ export class TrackingPage implements OnInit, OnDestroy {
     if (this.drivingDetectionSubscription) {
       this.drivingDetectionSubscription.unsubscribe();
     }
+    this.interruptionSubscription?.unsubscribe();
     this.map?.remove();
     this.map = null;
   }
@@ -311,37 +335,50 @@ export class TrackingPage implements OnInit, OnDestroy {
   }
 
   private async initializeMap() {
-    try {
-      const position = await this.getCurrentPosition();
-      this.map?.remove();
+    // El mapa no espera al GPS: se abre en la última posición conocida (o en el centro por
+    // defecto) y se mueve a la posición real cuando llega. Así un GPS lento no lo deja en blanco.
+    const known = this.lastKnownPosition();
+    const start = known ?? {
+      latitude: environment.mapDefaults.lat,
+      longitude: environment.mapDefaults.lng,
+    };
+    this.map?.remove();
+    this.currentPositionMarker = null;
+    this.startMarker = null;
+    this.endMarker = null;
 
+    try {
       this.map = new Map({
         accessToken: environment.mapbox.accessToken,
         container: this.mapElement.nativeElement,
         style: environment.mapbox.style,
-        center: [position.longitude, position.latitude],
-        zoom: 16,
+        center: [start.longitude, start.latitude],
+        zoom: known ? 16 : environment.mapDefaults.zoom,
       });
+      const map = this.map;
 
       await new Promise<void>((resolve, reject) => {
-        this.map!.once('load', () => resolve());
-        this.map!.once('error', (event) => reject(event.error));
+        const timer = setTimeout(
+          () => reject(new Error('El mapa tardó demasiado en cargar.')),
+          20000
+        );
+        map.once('load', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        map.once('error', (event) => {
+          clearTimeout(timer);
+          reject(event.error);
+        });
       });
 
       const isDarkMode = document.body.classList.contains('dark');
 
-      this.currentPositionMarker = new Marker({
-        color: isDarkMode ? '#60a5fa' : '#3182ce',
-        scale: 0.85,
-      })
-        .setLngLat([position.longitude, position.latitude])
-        .addTo(this.map);
-
-      this.map.addSource(this.routeSourceId, {
+      map.addSource(this.routeSourceId, {
         type: 'geojson',
         data: this.routeFeature([]),
       });
-      this.map.addLayer({
+      map.addLayer({
         id: this.routeLayerId,
         type: 'line',
         source: this.routeSourceId,
@@ -352,17 +389,72 @@ export class TrackingPage implements OnInit, OnDestroy {
         },
       });
 
+      if (known) this.showCurrentPosition(known, false);
       const existingRoute = this.trackingState()?.routePoints ?? [];
       if (existingRoute.length > 0) this.updateMapWithRoute(existingRoute);
 
-      console.log('✅ Mapa inicializado correctamente');
       this.isLoadingMap.set(false);
+      map.resize();
     } catch (error) {
       console.error('❌ Error inicializando mapa:', error);
-      this.mapError.set(
-        'No se pudo obtener tu ubicación. Verifica los permisos de GPS.'
-      );
+      this.map?.remove();
+      this.map = null;
+      this.mapError.set('No se pudo cargar el mapa. Verifica tu conexión a internet.');
       this.isLoadingMap.set(false);
+      return;
+    }
+
+    // La posición real llega aparte; si falla, el mapa sigue visible.
+    void this.locateOnMap();
+  }
+
+  private readonly lastPositionKey = 'tracking_last_position';
+
+  private lastKnownPosition(): { latitude: number; longitude: number } | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.lastPositionKey) ?? 'null');
+      return Number.isFinite(saved?.latitude) && Number.isFinite(saved?.longitude)
+        ? { latitude: saved.latitude, longitude: saved.longitude }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private showCurrentPosition(
+    position: { latitude: number; longitude: number },
+    animate: boolean
+  ) {
+    if (!this.map) return;
+    const lngLat: [number, number] = [position.longitude, position.latitude];
+    if (!this.currentPositionMarker) {
+      const isDarkMode = document.body.classList.contains('dark');
+      this.currentPositionMarker = new Marker({
+        color: isDarkMode ? '#60a5fa' : '#3182ce',
+        scale: 0.85,
+      })
+        .setLngLat(lngLat)
+        .addTo(this.map);
+    } else {
+      this.currentPositionMarker.setLngLat(lngLat);
+    }
+    // Con un recorrido en curso el encuadre lo lleva la ruta.
+    if ((this.trackingState()?.routePoints ?? []).length > 0) return;
+    if (animate) this.map.flyTo({ center: lngLat, zoom: 16, duration: 800 });
+    else this.map.jumpTo({ center: lngLat, zoom: 16 });
+  }
+
+  private async locateOnMap() {
+    try {
+      const position = await this.getCurrentPosition();
+      localStorage.setItem(this.lastPositionKey, JSON.stringify(position));
+      this.showCurrentPosition(position, true);
+    } catch (error) {
+      console.warn('📍 Sin posición actual:', error);
+      this.showNotification(
+        'No pudimos obtener tu ubicación. Revisa que el GPS y el permiso estén activos.',
+        'warning'
+      );
     }
   }
 
@@ -373,6 +465,31 @@ export class TrackingPage implements OnInit, OnDestroy {
     latitude: number;
     longitude: number;
   }> {
+    const locate = this.requestPosition();
+    // Tope duro: ni el permiso ni el GPS pueden dejar la pantalla esperando sin fin.
+    return Promise.race([
+      locate,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('El GPS tardó demasiado.')), 20000)
+      ),
+    ]);
+  }
+
+  private requestPosition(): Promise<{
+    latitude: number;
+    longitude: number;
+  }> {
+    // En el teléfono se usa el GPS nativo y se pide el permiso si aún no está concedido; el
+    // geolocalizador del WebView falla cuando la app no tiene el permiso de ubicación.
+    if (Capacitor.isNativePlatform()) {
+      return this.gpsTrackingService
+        .checkAndRequestPermissions()
+        .then(() => this.gpsTrackingService.getCurrentPosition())
+        .then((position) => {
+          if (!position) throw new Error('Sin posición');
+          return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+        });
+    }
     return new Promise((resolve, reject) => {
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
@@ -464,12 +581,19 @@ export class TrackingPage implements OnInit, OnDestroy {
       this.showNotification('Selecciona un propósito para el viaje', 'warning');
       return;
     }
+    // En gracia o sin acceso no se inician viajes nuevos; lo ya grabado sigue sincronizando.
+    const blocked = this.applicationAccess.captureBlockedMessage();
+    if (blocked) {
+      this.showNotification(blocked, 'warning');
+      return;
+    }
+
+    if (!(await this.acceptLocationNotice())) return;
 
     this.isStartingTracking.set(true);
 
     try {
-      const rate=await firstValueFrom(this.tripsApi.getMileageConfiguration(purpose));
-      this.officeRate=rate.mileageRate;this.officeCurrency=rate.currency;
+      this.irsRate = await this.rateToStart(purpose);
       await this.gpsTrackingService.startTracking(purpose);
       this.showNotification('¡Tracking iniciado! Buen viaje 🚗', 'success');
 
@@ -486,7 +610,7 @@ export class TrackingPage implements OnInit, OnDestroy {
     } catch (error: any) {
       console.error('❌ Error iniciando tracking:', error);
       this.showNotification(
-        error.message || 'Error al iniciar el tracking',
+        captureBlockedMessage(mobileAccessRejection(error)) || error.message || 'Error al iniciar el tracking',
         'danger'
       );
     } finally {
@@ -627,8 +751,66 @@ export class TrackingPage implements OnInit, OnDestroy {
   }
 
   calculateDeduction(miles: number): string {
-    if(this.officeRate==null) return 'Sin tarifa configurada';
-    return `${(miles*this.officeRate).toFixed(2)} ${this.officeCurrency ?? ''}`;
+    return liveDeductionText(this.trackingState()?.purpose, miles, this.irsRate);
+  }
+
+  /** Google Play exige explicar el uso de la ubicación en segundo plano antes de pedir el permiso. */
+  private async acceptLocationNotice(): Promise<boolean> {
+    if (!tripRecorder.available() || (await Preferences.get({ key: LOCATION_NOTICE_KEY })).value) return true;
+    const alert = await this.alertController.create({
+      header: 'Tu ubicación durante el recorrido',
+      message:
+        'TaxOffix registra tu ubicación para calcular las millas de cada recorrido, incluso con la app cerrada o sin usar. Empieza cuando inicias un recorrido y termina cuando lo finalizas.',
+      cssClass: 'taxpro-alert',
+      buttons: [
+        { text: 'Ahora no', role: 'cancel' },
+        { text: 'Continuar', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    if ((await alert.onDidDismiss()).role !== 'confirm') return false;
+    await Preferences.set({ key: LOCATION_NOTICE_KEY, value: '1' });
+    return true;
+  }
+
+  /** Algunos teléfonos cierran la app para ahorrar batería aunque esté grabando. */
+  private async explainInterruption(): Promise<void> {
+    this.gpsTrackingService.dismissInterruption();
+    const alert = await this.alertController.create({
+      header: 'Se interrumpió tu recorrido',
+      message:
+        'Tu teléfono cerró TaxOffix mientras registraba. El recorrido quedó en pausa con lo grabado. Para evitarlo, quita a TaxOffix del ahorro de batería.',
+      cssClass: 'taxpro-alert',
+      buttons: [
+        { text: 'Entendido', role: 'cancel' },
+        { text: 'Abrir ajustes', handler: () => void tripRecorder.openBatterySettings().catch(() => undefined) },
+      ],
+    });
+    await alert.present();
+  }
+
+  /** Sin señal el viaje arranca igual; solo lo frena un rechazo de acceso del servidor. */
+  private async rateToStart(purpose: TripPurpose): Promise<number | null> {
+    try {
+      const request = this.tripsApi.getMileageConfiguration(purpose).pipe(timeout(3000));
+      return (await firstValueFrom(request)).mileageRate;
+    } catch (error) {
+      if (mobileAccessRejection(error)) throw error;
+      return null;
+    }
+  }
+
+  /** Un viaje restaurado, o iniciado sin señal, pide su tasa una vez sin bloquear la pantalla. */
+  private loadRateOfRestoredTrip(state: TrackingState): void {
+    if (!state.isTracking || !state.purpose || this.irsRate != null) return;
+    if (this.isStartingTracking() || this.irsRateTripId === state.tripId) return;
+    this.irsRateTripId = state.tripId;
+    this.tripsApi.getMileageConfiguration(state.purpose).subscribe({
+      next: (rate) => {
+        if (this.trackingState()?.tripId === state.tripId) this.irsRate = rate.mileageRate;
+      },
+      error: () => undefined,
+    });
   }
 
   getStatusColor(): string {

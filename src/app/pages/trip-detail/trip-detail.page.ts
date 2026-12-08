@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Página de Detalle del Viaje
+ * TaxOffix - Página de Detalle del Viaje
  * =============================================
  * Esta página muestra todos los detalles de un viaje específico:
  * - Mapa con la ruta completa dibujada
@@ -24,28 +24,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
-  IonButtons,
   IonBackButton,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardContent,
-  IonList,
-  IonItem,
-  IonLabel,
   IonIcon,
-  IonButton,
-  IonChip,
-  IonSpinner,
   IonTextarea,
   IonSelect,
   IonSelectOption,
-  IonGrid,
-  IonRow,
-  IonCol,
   AlertController,
   ToastController,
   LoadingController,
@@ -71,15 +54,19 @@ import {
   mapOutline,
   ellipsisVertical,
   alertCircleOutline,
+  arrowBackOutline,
 } from 'ionicons/icons';
 
 import { TripService } from '../../services/trip.service';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 import { Trip, TripPurpose, GpsPoint } from '../../models/interfaces';
 import { Share } from '@capacitor/share';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { environment } from '../../../environments/environment';
-import { LngLatBounds, Map, Marker } from 'mapbox-gl/esm';
+import { deductionAmount, deductionNotes, deductionText } from '../../services/trip-deduction';
+import { isRouteIncomplete, routeSegments, topSpeedMph } from '../../services/trip-route';
+import { LngLatBounds, Map, Marker } from '../../shared/mapbox';
 
 @Component({
   selector: 'app-trip-detail',
@@ -88,28 +75,12 @@ import { LngLatBounds, Map, Marker } from 'mapbox-gl/esm';
     CommonModule,
     FormsModule,
     IonContent,
-    IonHeader,
-    IonTitle,
-    IonToolbar,
-    IonButtons,
     IonBackButton,
-    IonCard,
-    IonCardHeader,
-    IonCardTitle,
-    IonCardContent,
-    IonList,
-    IonItem,
-    IonLabel,
     IonIcon,
-    IonButton,
-    IonChip,
-    IonSpinner,
     IonTextarea,
     IonSelect,
     IonSelectOption,
-    IonGrid,
-    IonRow,
-    IonCol,
+    InfinityLoaderComponent,
   ],
   templateUrl: './trip-detail.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -147,8 +118,11 @@ export class TripDetailPage implements OnInit, OnDestroy {
   startAddress: string = '';
   endAddress: string = '';
 
-  // Tarifa por milla (desde environment.app.mileageRate)
-
+  readonly deductionAmount = deductionAmount;
+  readonly deductionText = deductionText;
+  readonly deductionNotes = deductionNotes;
+  readonly isRouteIncomplete = isRouteIncomplete;
+  readonly topSpeedMph = topSpeedMph;
 
   private map: Map | null = null;
 
@@ -172,6 +146,7 @@ export class TripDetailPage implements OnInit, OnDestroy {
       mapOutline,
       ellipsisVertical,
       alertCircleOutline,
+      arrowBackOutline,
     });
   }
 
@@ -244,28 +219,39 @@ export class TripDetailPage implements OnInit, OnDestroy {
         this.map!.once('error', (event) => reject(event.error));
       });
 
-      const routePath: [number, number][] = route.map((point: GpsPoint) => [
-        point.longitude,
-        point.latitude,
-      ]);
-
       this.map.addSource('trip-route', {
         type: 'geojson',
         data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: routePath },
+          type: 'FeatureCollection',
+          features: routeSegments(route).map(({ gap, points }) => ({
+            type: 'Feature',
+            properties: { gap },
+            geometry: { type: 'LineString', coordinates: points.map((point) => [point.longitude, point.latitude]) },
+          })),
         },
       });
       this.map.addLayer({
         id: 'trip-route-line',
         type: 'line',
         source: 'trip-route',
+        filter: ['!', ['get', 'gap']],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#3182ce',
+          'line-color': '#1466ff',
           'line-opacity': 1,
           'line-width': 4,
+        },
+      });
+      // Tramo sin señal: línea recta, no el camino real
+      this.map.addLayer({
+        id: 'trip-route-gap',
+        type: 'line',
+        source: 'trip-route',
+        filter: ['get', 'gap'],
+        paint: {
+          'line-color': '#718096',
+          'line-width': 3,
+          'line-dasharray': [2, 2],
         },
       });
 
@@ -351,10 +337,6 @@ export class TripDetailPage implements OnInit, OnDestroy {
       return `${hours}h ${minutes}m`;
     }
     return `${minutes}m`;
-  }
-
-  calculateDeduction(): number | null {
-    return this.trip?.estimatedAmount ?? null;
   }
 
   getPurposeLabel(purpose: TripPurpose | undefined): string {
@@ -444,16 +426,15 @@ export class TripDetailPage implements OnInit, OnDestroy {
   async shareTrip(): Promise<void> {
     if (!this.trip) return;
 
-    const deduction = this.calculateDeduction();
-    const text = `📍 TaxPro Mileage - Resumen de Viaje
+    const text = `📍 TaxOffix - Resumen de Viaje
 
 📅 Fecha: ${this.formatDate(this.trip.startTime)}
 🚗 Distancia: ${this.trip.distanceMiles.toFixed(2)} millas
 ⏱️ Duración: ${this.formatDurationShort(this.trip.durationSeconds)}
 🏷️ Propósito: ${this.getPurposeLabel(this.trip.purpose)}
-💰 Deducción estimada: ${deduction == null ? 'Sin tarifa configurada' : deduction.toFixed(2)+' '+(this.trip.currency ?? '')}
+💰 Deducción estimada: ${deductionText(this.trip)}
 
-Registrado con TaxPro Mileage`;
+Registrado con TaxOffix`;
 
     try {
       await Share.share({

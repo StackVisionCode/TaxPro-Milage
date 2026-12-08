@@ -1,9 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject, firstValueFrom } from 'rxjs';
 import { MobileTrackingPlatform } from './mobile-tracking-platform.service';
 import { environment } from '../../environments/environment';
-import { CustomerTokenService } from './customer-token.service';
+import { captureBlockedMessage, MobileAccessRejection, mobileAccessRejection } from './application-access';
+import { CustomerDecodedToken, CustomerTokenService } from './customer-token.service';
 import { GpsPoint, TrackingState, TripStatus, Trip } from '../models/interfaces';
 import { MobilePoint, MobileTrip } from '../models/mobile-api';
 
@@ -24,10 +25,40 @@ interface JournalTrip {
   operations: Operation[];
   ack?: MobileTrip;
   local?: Trip;
+  // Rechazo comercial de Mobile: la operación se conserva y la cola sigue con los demás viajes.
+  held?: MobileAccessRejection & { atUtc: string };
 }
 interface Journal {
   version: 1;
   trips: Record<string, JournalTrip>;
+}
+
+/** Viaje que sigue en el teléfono sin sincronizar (para exportar). */
+export interface PendingTripRecord {
+  clientTripId: string;
+  startedAt: string;
+  vehicle: string;
+  purpose: string;
+  miles: number | null;
+  notes: string;
+  held: boolean;
+}
+
+/** Cola de cada cuenta: oficina, cliente y usuario; null si no es un token de cliente. */
+export function journalScope(claims: Partial<CustomerDecodedToken> | null | undefined): string | null {
+  if (!claims?.tenant_id || !claims.customer_id || !claims.sub || claims.actor_type !== 'CustomerPortal') return null;
+  return `${claims.tenant_id}:${claims.customer_id}:${claims.sub}`;
+}
+
+const REFUSED_TRIP_MESSAGE =
+  'Un recorrido no se pudo sincronizar. Sigue guardado en tu teléfono y lo intentaremos de nuevo.';
+
+const RATE_LIMIT_WAIT_MS = 60_000;
+const REFUSED_CHANGE_MESSAGE = 'El servidor no aceptó el cambio. Actualiza la lista e inténtalo de nuevo.';
+
+/** El servidor no acepta esta operación: reintentarla ahora no sirve y no debe frenar a los demás viajes. */
+function refusedByServer(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && [400, 404, 409, 422].includes(error.status);
 }
 
 /** Durable per-account journal. HTTP acknowledgements are persisted before an operation is removed. */
@@ -40,23 +71,29 @@ export class MobileTripSyncService {
   private flights = new Map<string, Promise<void>>();
   readonly acknowledged$ = new Subject<MobileTrip>();
   readonly pendingCount$ = new BehaviorSubject(0);
+  readonly pendingTripCount$ = new BehaviorSubject(0);
   readonly error$ = new BehaviorSubject<string | null>(null);
+  // Último rechazo comercial visto al sincronizar; null cuando nada queda apartado.
+  readonly access$ = new BehaviorSubject<MobileAccessRejection | null>(null);
   private readonly url = `${environment.apiUrl}/mobile/trips`;
 
   constructor() {
     this.tokens.token$.subscribe((token) => {
       if (token) this.schedule();
-      else this.pendingCount$.next(0);
+      else {
+        this.pendingCount$.next(0);
+        this.pendingTripCount$.next(0);
+        this.access$.next(null);
+      }
     });
     void this.platform.onReconnect(() => this.schedule());
     void this.platform.onResume(() => this.schedule());
   }
 
   scope(): string {
-    const c = this.tokens.decodeToken();
-    if (!c?.tenant_id || !c.customer_id || !c.sub || c.actor_type !== 'CustomerPortal')
-      throw new Error('Inicia sesion con una cuenta de cliente para sincronizar recorridos.');
-    return `${c.tenant_id}:${c.customer_id}:${c.sub}`;
+    const scope = journalScope(this.tokens.decodeToken());
+    if (!scope) throw new Error('Inicia sesion con una cuenta de cliente para sincronizar recorridos.');
+    return scope;
   }
   trackingKey(): string {
     return `mobile_tracking_v1:${this.scope()}`;
@@ -79,10 +116,12 @@ export class MobileTripSyncService {
   }
   private async save(scope: string, journal: Journal): Promise<void> {
     await this.platform.write(this.key(scope), JSON.stringify(journal));
-    if (this.sameAccount(scope))
+    if (this.sameAccount(scope)) {
       this.pendingCount$.next(
         Object.values(journal.trips).reduce((n, t) => n + t.operations.length, 0)
       );
+      this.pendingTripCount$.next(Object.values(journal.trips).filter((t) => t.operations.length).length);
+    }
   }
   private sameAccount(scope: string): boolean {
     try {
@@ -92,9 +131,11 @@ export class MobileTripSyncService {
     }
   }
   private schedule(): void {
-    void this.flush().catch((error) =>
-      this.error$.next(error?.error?.message ?? error?.message ?? 'Sincronizacion pendiente.')
-    );
+    void this.flush().catch((error) => {
+      this.error$.next(error?.error?.message ?? error?.message ?? 'Sincronizacion pendiente.');
+      // Tras horas sin red la cola puede pasar el límite por minuto: sigue sola al minuto
+      if (error?.status === 429) setTimeout(() => this.schedule(), RATE_LIMIT_WAIT_MS);
+    });
   }
   private point(p: GpsPoint, sequence: number): MobilePoint {
     return {
@@ -109,8 +150,11 @@ export class MobileTripSyncService {
     };
   }
 
-  /** Resolves once the immutable request is durable; being offline does not erase the trip. */
-  async record(state: TrackingState, action: Action = 'tracking'): Promise<void> {
+  /**
+   * Resolves once the immutable request is durable; being offline does not erase the trip.
+   * `at`: cuándo ocurrió la acción, si no es ahora (viaje que terminó con la app cerrada).
+   */
+  async record(state: TrackingState, action: Action = 'tracking', at = Date.now()): Promise<void> {
     const scope = this.scope();
     await this.exclusive(async () => {
       if (!this.sameAccount(scope)) throw new Error('La cuenta cambio durante el guardado.');
@@ -175,7 +219,7 @@ export class MobileTripSyncService {
           await this.save(scope, journal);
           return;
         }
-        trip.observedAt = Math.max(Date.now(), trip.observedAt);
+        trip.observedAt = Math.max(at, trip.observedAt);
         const body: Record<string, unknown> = {
           sequence: ++trip.revision,
           observedAt: new Date(trip.observedAt).toISOString(),
@@ -249,6 +293,8 @@ export class MobileTripSyncService {
       await this.save(scope, journal);
     });
     await this.flush();
+    const pending = await this.exclusive(async () => (await this.read(scope)).trips[dto.clientTripId]);
+    if (pending?.operations.length && !pending.held) throw new Error(REFUSED_CHANGE_MESSAGE);
     return this.latest(dto.clientTripId);
   }
   async latest(clientTripId: string): Promise<MobileTrip | undefined> {
@@ -262,6 +308,34 @@ export class MobileTripSyncService {
         .filter((t) => t.operations.length > 0 && t.local)
         .map((t) => t.local!)
     );
+  }
+  /** Lo pendiente de una cuenta (la actual por defecto); solo lee, nunca borra. */
+  async pendingSnapshot(scope?: string): Promise<PendingTripRecord[]> {
+    let target = scope;
+    if (!target) {
+      try {
+        target = this.scope();
+      } catch {
+        return [];
+      }
+    }
+    const key = target;
+    const journal = await this.exclusive(() => this.read(key));
+    return Object.values(journal.trips)
+      .filter((t) => t.operations.length > 0)
+      .map((t) => {
+        const start = t.operations.find((op) => op.kind === 'start')?.body ?? {};
+        const startedAt = t.local?.startTime ?? t.ack?.startTime ?? String(start['startedAt'] ?? '');
+        return {
+          clientTripId: t.clientTripId,
+          startedAt: startedAt || new Date(t.observedAt).toISOString(),
+          vehicle: t.ack?.vehiclePlate || t.vehicleId,
+          purpose: String(t.local?.purpose ?? t.ack?.purpose ?? start['purpose'] ?? ''),
+          miles: t.local?.distanceMiles ?? t.ack?.distanceMiles ?? null,
+          notes: t.local?.notes ?? t.ack?.notes ?? '',
+          held: !!t.held,
+        };
+      });
   }
   async plannedStatus(clientTripId: string): Promise<TripStatus | undefined> {
     const scope = this.scope();
@@ -281,44 +355,43 @@ export class MobileTripSyncService {
     return flight;
   }
   private async drain(scope: string): Promise<void> {
+    // Viajes apartados en esta pasada; se reintentan en la siguiente (reconexión, regreso a la app, sesión nueva).
+    const skipped = new Set<string>();
+    let rejection: MobileAccessRejection | null = null;
+    let refused = false;
     while (this.sameAccount(scope)) {
       const next = await this.exclusive(async () => {
         const journal = await this.read(scope);
-        const trip = Object.values(journal.trips).find((t) => t.operations.length);
+        const trip = Object.values(journal.trips).find(
+          (t) => t.operations.length && !skipped.has(t.clientTripId)
+        );
         await this.save(scope, journal);
         return trip
           ? { trip: structuredClone(trip), op: structuredClone(trip.operations[0]) }
           : null;
       });
       if (!next) {
-        this.error$.next(null);
+        this.access$.next(rejection);
+        this.error$.next(captureBlockedMessage(rejection) ?? (refused ? REFUSED_TRIP_MESSAGE : null));
         return;
       }
       if (!this.sameAccount(scope)) return;
       const { trip, op } = next;
       let response: MobileTrip | undefined;
-      const path = `${this.url}/${encodeURIComponent(trip.serverId ?? '')}`;
-      if (op.kind === 'start')
-        response = await firstValueFrom(this.http.post<MobileTrip>(this.url, op.body));
-      else {
-        if (!trip.serverId) throw new Error('El servidor no confirmo el inicio del recorrido.');
-        if (op.kind === 'delete')
-          await firstValueFrom(
-            this.http.delete<void>(path, {
-              params: {
-                sequence: String(op.body['sequence']),
-                observedAt: String(op.body['observedAt']),
-              },
-            })
-          );
-        else if (op.kind === 'edit')
-          response = await firstValueFrom(this.http.patch<MobileTrip>(path, op.body));
-        else if (op.kind === 'tracking')
-          response = await firstValueFrom(this.http.put<MobileTrip>(`${path}/tracking`, op.body));
-        else
-          response = await firstValueFrom(
-            this.http.post<MobileTrip>(`${path}/${op.kind}`, op.body)
-          );
+      try {
+        response = await this.send(trip, op);
+      } catch (error) {
+        const rejected = mobileAccessRejection(error);
+        if (!rejected) {
+          if (!refusedByServer(error)) throw error;
+          refused = true;
+          skipped.add(trip.clientTripId);
+          continue;
+        }
+        rejection = rejected;
+        skipped.add(trip.clientTripId);
+        await this.hold(scope, trip.clientTripId, op, rejected);
+        continue;
       }
       // Even if logout happened during HTTP, acknowledge only the original account's journal.
       await this.exclusive(async () => {
@@ -330,6 +403,7 @@ export class MobileTripSyncService {
           current.serverId = response.id;
           current.ack = response;
         }
+        delete current.held;
         current.operations.shift();
         if (current.operations.length === 0) delete current.local;
         if (op.kind === 'delete') delete journal.trips[trip.clientTripId];
@@ -337,5 +411,36 @@ export class MobileTripSyncService {
       });
       if (response && this.sameAccount(scope)) this.acknowledged$.next(response);
     }
+  }
+
+  private async send(trip: JournalTrip, op: Operation): Promise<MobileTrip | undefined> {
+    const path = `${this.url}/${encodeURIComponent(trip.serverId ?? '')}`;
+    if (op.kind === 'start') return firstValueFrom(this.http.post<MobileTrip>(this.url, op.body));
+    if (!trip.serverId) throw new Error('El servidor no confirmo el inicio del recorrido.');
+    if (op.kind === 'delete') {
+      await firstValueFrom(
+        this.http.delete<void>(path, {
+          params: {
+            sequence: String(op.body['sequence']),
+            observedAt: String(op.body['observedAt']),
+          },
+        })
+      );
+      return undefined;
+    }
+    if (op.kind === 'edit') return firstValueFrom(this.http.patch<MobileTrip>(path, op.body));
+    if (op.kind === 'tracking') return firstValueFrom(this.http.put<MobileTrip>(`${path}/tracking`, op.body));
+    return firstValueFrom(this.http.post<MobileTrip>(`${path}/${op.kind}`, op.body));
+  }
+
+  /** Marca el viaje como apartado sin quitar ni cambiar su operación. */
+  private hold(scope: string, clientTripId: string, op: Operation, rejected: MobileAccessRejection): Promise<void> {
+    return this.exclusive(async () => {
+      const journal = await this.read(scope);
+      const current = journal.trips[clientTripId];
+      if (!current || JSON.stringify(current.operations[0]) !== JSON.stringify(op)) return;
+      current.held = { ...rejected, atUtc: new Date().toISOString() };
+      await this.save(scope, journal);
+    });
   }
 }

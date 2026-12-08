@@ -1,0 +1,1052 @@
+/**
+ * TaxOffix Mileage — sistema de diseño v2 ("glass / cielo")
+ * =========================================================
+ * Fuente de verdad visual: milage.pen (fila "Propuesta de estilo v2").
+ * Todas las páginas usan estas clases; los .scss de cada página solo
+ * añaden lo que es propio de esa pantalla.
+ */
+
+:root {
+  --v2-bg: #f4f5f7;
+  --v2-card: #ffffff;
+  --v2-ink: #111318;
+  --v2-muted: #6b7280;
+  --v2-sub: #3b4a5a;
+  --v2-line: #eceef2;
+  --v2-primary: #1466ff;
+  --v2-primary-soft: rgba(20, 102, 255, 0.12);
+  --v2-green: #15803d;
+  --v2-red: #dc2626;
+  --v2-sky-top: #b9d6ee;
+  --v2-sky-mid: #ddeaf4;
+
+  --v2-mint: #d9f2ec;
+  --v2-mint-ink: #0b4f3c;
+  --v2-lilac: #ebddf9;
+  --v2-lilac-ink: #4a2578;
+  --v2-sky: #dcebff;
+  --v2-sky-ink: #143a8a;
+  --v2-butter: #fbf0c9;
+  --v2-butter-ink: #8a6a00;
+  --v2-rose: #fde2e2;
+  --v2-rose-ink: #b42318;
+
+  --v2-gutter: 20px;
+  --v2-gap: 20px;
+  --v2-radius-card: 24px;
+  /* La barra inferior es plana y no solapa el contenido */
+  --v2-tabbar-space: 16px;
+
+  /* Ionic: el azul de marca sustituye al navy anterior */
+  --ion-color-primary: #1466ff;
+  --ion-color-primary-rgb: 20, 102, 255;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #125ae0;
+  --ion-color-primary-tint: #2c75ff;
+  --ion-color-success: #15803d;
+  --ion-color-success-rgb: 21, 128, 61;
+  --ion-color-danger: #dc2626;
+  --ion-color-danger-rgb: 220, 38, 38;
+  --ion-color-medium: #6b7280;
+  --ion-color-medium-rgb: 107, 114, 128;
+  --ion-background-color: #f4f5f7;
+  --ion-background-color-rgb: 244, 245, 247;
+  --ion-text-color: #111318;
+  --ion-text-color-rgb: 17, 19, 24;
+  --ion-toolbar-background: transparent;
+  --ion-toolbar-color: #111318;
+}
+
+/* ---------- Lienzo: cielo que se funde con el gris ---------- */
+ion-content.v2-content {
+  --background: linear-gradient(
+      180deg,
+      var(--v2-sky-top) 0,
+      var(--v2-sky-mid) 190px,
+      var(--v2-bg) 360px,
+      var(--v2-bg) 100%
+    )
+    no-repeat var(--v2-bg);
+  --color: var(--v2-ink);
+}
+
+.v2-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-gap);
+  padding: calc(var(--ion-safe-area-top, 0px) + 12px) var(--v2-gutter) 28px;
+  min-height: 100%;
+  color: var(--v2-ink);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Páginas dentro de las pestañas: dejan sitio a la barra inferior */
+.v2-page--tabs {
+  padding-bottom: calc(var(--v2-tabbar-space) + var(--ion-safe-area-bottom, 0px));
+}
+
+/* ---------- Encabezado ---------- */
+.v2-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.v2-header__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.v2-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -1px;
+  color: var(--v2-ink);
+}
+
+.v2-subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--v2-sub);
+}
+
+.v2-section-title {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  color: var(--v2-ink);
+}
+
+.v2-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+
+  .v2-section-title {
+    padding: 0;
+  }
+}
+
+.v2-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--v2-muted);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+}
+
+/* ---------- Botones ---------- */
+.v2-glass-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--v2-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  &.v2-glass-btn--text {
+    padding: 0 16px;
+  }
+
+  &:active {
+    background: rgba(255, 255, 255, 0.8);
+  }
+}
+
+.v2-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--v2-primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+
+  ion-icon {
+    font-size: 18px;
+  }
+
+  &:active {
+    filter: brightness(0.94);
+  }
+
+  &:disabled,
+  &[disabled] {
+    opacity: 0.45;
+  }
+}
+
+.v2-btn--ghost {
+  background: var(--v2-card);
+  color: var(--v2-ink);
+}
+
+.v2-btn--soft {
+  background: var(--v2-primary-soft);
+  color: var(--v2-primary);
+}
+
+.v2-btn--danger {
+  background: var(--v2-card);
+  color: var(--v2-red);
+}
+
+.v2-btn--sm {
+  height: 50px;
+  border-radius: 25px;
+  font-size: 15px;
+}
+
+.v2-btn-row {
+  display: flex;
+  gap: 8px;
+
+  > * {
+    flex: 1 1 0;
+  }
+}
+
+/* ---------- Píldoras de filtro ---------- */
+.v2-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.v2-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--v2-card);
+  color: var(--v2-muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  ion-icon {
+    font-size: 16px;
+  }
+
+  &.is-active {
+    background: var(--v2-primary);
+    color: #fff;
+  }
+}
+
+.v2-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--v2-sky);
+  color: var(--v2-sky-ink);
+
+  &.mint { background: var(--v2-mint); color: var(--v2-mint-ink); }
+  &.lilac { background: var(--v2-lilac); color: var(--v2-lilac-ink); }
+  &.butter { background: var(--v2-butter); color: var(--v2-butter-ink); }
+  &.rose { background: var(--v2-rose); color: var(--v2-rose-ink); }
+}
+
+/* ---------- Tarjetas ---------- */
+.v2-card {
+  background: var(--v2-card);
+  border-radius: var(--v2-radius-card);
+  padding: 16px;
+}
+
+.v2-list-card {
+  background: var(--v2-card);
+  border-radius: var(--v2-radius-card);
+  padding: 6px 16px;
+}
+
+/* Tarjeta de vidrio con el infinito de marca, estático y discreto, en la esquina */
+.v2-glass-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 16px 40px rgba(30, 58, 95, 0.12);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 24px;
+    right: 20px;
+    width: 48px;
+    height: 24px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 32' fill='none' stroke='%23057BC1' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 16c-8-12-18-12-22-12-5 0-8 5-8 12 0 7 3 12 8 12 4 0 14 0 22-12 8-12 18-12 22-12 5 0 8 5 8 12 0 7-3 12-8 12-4 0-14 0-22-12z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    opacity: 0.22;
+    pointer-events: none;
+  }
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  &.v2-glass-card--plain::after {
+    display: none;
+  }
+}
+
+/* Tarjetas pastel de cifras */
+.v2-stats {
+  display: flex;
+  gap: 8px;
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.v2-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--v2-radius-card);
+  background: var(--v2-card);
+  color: var(--v2-ink);
+
+  .v2-stat__label {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+
+  .v2-stat__value {
+    font-size: 22px;
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+  }
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  &.mint { background: var(--v2-mint); color: var(--v2-mint-ink); }
+  &.lilac { background: var(--v2-lilac); color: var(--v2-lilac-ink); }
+  &.sky { background: var(--v2-sky); color: var(--v2-sky-ink); }
+  &.butter { background: var(--v2-butter); color: var(--v2-butter-ink); }
+}
+
+/* ---------- Filas de lista ---------- */
+.v2-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--v2-line);
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.v2-tile {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--v2-sky);
+  color: #1d4fb8;
+  font-size: 15px;
+  font-weight: 700;
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  &.round { border-radius: 22px; }
+  &.neutral { background: var(--v2-bg); color: var(--v2-ink); }
+  &.mint { background: var(--v2-mint); color: #0f7a5c; }
+  &.lilac { background: var(--v2-lilac); color: #6b3fa0; }
+  &.butter { background: var(--v2-butter); color: var(--v2-butter-ink); }
+  &.rose { background: var(--v2-rose); color: var(--v2-rose-ink); }
+}
+
+.v2-row__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-row__title {
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--v2-ink);
+  overflow-wrap: anywhere;
+}
+
+.v2-row__meta {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--v2-muted);
+  overflow-wrap: anywhere;
+}
+
+.v2-row__right {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.v2-row__value {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--v2-ink);
+}
+
+.v2-row__note {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-green);
+
+  &.muted { color: var(--v2-muted); }
+  &.primary { color: var(--v2-primary); }
+  &.danger { color: var(--v2-red); }
+}
+
+.v2-row__chevron {
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: #c9cdd6;
+}
+
+/* ---------- Campos ---------- */
+.v2-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: var(--v2-card);
+  color: var(--v2-ink);
+
+  > ion-icon {
+    flex: 0 0 auto;
+    font-size: 20px;
+    color: var(--v2-muted);
+  }
+
+  input,
+  ion-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--v2-ink);
+    --padding-start: 0;
+    --padding-end: 0;
+    --placeholder-color: var(--v2-muted);
+    --placeholder-opacity: 1;
+  }
+}
+
+.v2-search {
+  @extend .v2-field;
+  height: 48px;
+  border-radius: 24px;
+  padding: 0 16px;
+}
+
+/* ---------- Hoja blanca inferior ---------- */
+.v2-sheet {
+  background: var(--v2-card);
+  border-radius: 32px 32px 0 0;
+  padding: 10px var(--v2-gutter) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &::before {
+    content: '';
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: #dfe2e8;
+  }
+}
+
+/* ---------- Estados ---------- */
+.v2-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--v2-muted);
+
+  ion-icon {
+    font-size: 40px;
+    color: #c9cdd6;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--v2-ink);
+  }
+
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+
+.v2-skeleton {
+  border-radius: var(--v2-radius-card);
+  background: #e9ebef;
+  min-height: 72px;
+}
+
+.v2-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--v2-rose);
+  color: var(--v2-rose-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+
+  ion-icon {
+    flex: 0 0 auto;
+    font-size: 18px;
+  }
+
+  &.info {
+    background: var(--v2-sky);
+    color: var(--v2-sky-ink);
+  }
+}
+
+/* Interruptor de Ionic con el azul de marca */
+ion-toggle.v2-toggle {
+  --track-background: #dfe2e8;
+  --track-background-checked: var(--v2-primary);
+  --handle-background: #fff;
+  --handle-background-checked: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------- Diálogos del sistema (alert, action sheet, popover, loading) ----------
+ * La interfaz v2 es clara. Sin esto los diálogos de Ionic salen con su tema por defecto —oscuro
+ * cuando el teléfono está en modo oscuro— y no se parecen al resto de la app.
+ * `:root` sube la especificidad por encima de los estilos encapsulados de Ionic. */
+:root ion-alert,
+:root body.dark ion-alert {
+  --background: var(--v2-card);
+  --backdrop-opacity: 0.4;
+  --max-width: 340px;
+  --width: calc(100% - 40px);
+  --ion-text-color: var(--v2-ink);
+  font-family: 'Inter', sans-serif;
+
+  .alert-wrapper {
+    border-radius: 28px;
+    box-shadow: 0 24px 60px rgba(17, 19, 24, 0.22);
+  }
+
+  .alert-head {
+    padding: 24px 24px 0;
+    text-align: start;
+  }
+
+  .alert-title {
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.4px;
+    color: var(--v2-ink);
+  }
+
+  .alert-sub-title {
+    font-size: 14px;
+    color: var(--v2-sub);
+  }
+
+  .alert-message {
+    max-height: 60vh;
+    padding: 8px 24px 16px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--v2-muted);
+    text-align: start;
+  }
+
+  .alert-message:empty {
+    padding-bottom: 0;
+  }
+
+  .alert-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    /* Ionic recorta la lista a ~266 px y el último campo quedaba cortado contra los botones */
+    max-height: min(56vh, 440px);
+    padding: 4px 24px 8px;
+  }
+
+  .alert-input-wrapper {
+    margin: 0;
+  }
+
+  .alert-input,
+  textarea.alert-input {
+    min-height: 48px;
+    margin: 0;
+    padding: 0 16px;
+    border: 1px solid transparent !important;
+    border-radius: 16px;
+    background: var(--v2-bg) !important;
+    color: var(--v2-ink) !important;
+    font-size: 15px;
+    font-weight: 500;
+
+    &::placeholder {
+      color: var(--v2-muted);
+      opacity: 1;
+    }
+
+    &:focus {
+      margin-bottom: 0;
+      border-color: var(--v2-primary) !important;
+    }
+  }
+
+  textarea.alert-input {
+    padding: 12px 16px;
+  }
+
+  .alert-radio-group,
+  .alert-checkbox-group {
+    max-height: 50vh;
+    border-color: var(--v2-line);
+  }
+
+  .alert-radio-label,
+  .alert-checkbox-label {
+    color: var(--v2-ink) !important;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .alert-radio-icon,
+  .alert-checkbox-icon {
+    border-color: #c9cdd6;
+  }
+
+  [aria-checked='true'] .alert-radio-icon {
+    border-color: var(--v2-primary) !important;
+  }
+
+  [aria-checked='true'] .alert-radio-label,
+  [aria-checked='true'] .alert-checkbox-label {
+    color: var(--v2-ink) !important;
+  }
+
+  .alert-radio-inner {
+    background-color: var(--v2-primary) !important;
+  }
+
+  [aria-checked='true'] .alert-checkbox-icon {
+    border-color: var(--v2-primary) !important;
+    background-color: var(--v2-primary) !important;
+  }
+
+  .alert-button-group {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 12px 24px 20px;
+  }
+
+  .alert-button-group.alert-button-group-vertical {
+    flex-direction: column-reverse;
+  }
+
+  .alert-button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 48px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--v2-primary);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-align: center;
+    text-transform: none;
+
+    /* Ionic (Android) alinea el texto del botón a la derecha */
+    .alert-button-inner {
+      justify-content: center !important;
+    }
+  }
+
+  .alert-button-group-vertical .alert-button {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .alert-button.alert-button-role-cancel,
+  .alert-button.secondary {
+    background: var(--v2-bg);
+    color: var(--v2-ink);
+  }
+
+  .alert-button.alert-button-role-destructive,
+  .alert-button.danger {
+    background: var(--v2-red);
+    color: #fff;
+  }
+}
+
+:root ion-action-sheet,
+:root body.dark ion-action-sheet {
+  --background: var(--v2-card);
+  --color: var(--v2-ink);
+  --button-color: var(--v2-ink);
+  --button-background-selected: var(--v2-bg);
+  font-family: 'Inter', sans-serif;
+
+  .action-sheet-group {
+    border-radius: 28px 28px 0 0;
+  }
+
+  .action-sheet-title {
+    color: var(--v2-muted);
+    font-weight: 500;
+  }
+
+  .action-sheet-button {
+    color: var(--v2-ink);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .action-sheet-destructive {
+    color: var(--v2-red);
+  }
+}
+
+:root ion-popover,
+:root body.dark ion-popover {
+  --background: var(--v2-card);
+  --color: var(--v2-ink);
+  --ion-item-background: var(--v2-card);
+  --ion-text-color: var(--v2-ink);
+
+  &::part(content) {
+    border-radius: 20px;
+    box-shadow: 0 16px 40px rgba(17, 19, 24, 0.18);
+  }
+
+  ion-list {
+    background: var(--v2-card);
+  }
+
+  ion-item {
+    --background: var(--v2-card);
+    --color: var(--v2-ink);
+  }
+}
+
+:root ion-loading,
+:root body.dark ion-loading {
+  --background: var(--v2-card);
+  --spinner-color: var(--v2-primary);
+  color: var(--v2-ink);
+  font-family: 'Inter', sans-serif;
+
+  .loading-wrapper {
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(17, 19, 24, 0.22);
+  }
+}
+
+/* ---------- Pantallas del portal (secciones que se abren desde "Más") ---------- */
+.portal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.portal-top__actions {
+  display: flex;
+  gap: 8px;
+}
+
+ion-back-button.portal-back {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  --background: rgba(255, 255, 255, 0.5);
+  --background-hover: rgba(255, 255, 255, 0.8);
+  --border-radius: 22px;
+  --color: var(--v2-ink);
+  --min-width: 42px;
+  --min-height: 42px;
+  --padding-start: 0;
+  --padding-end: 0;
+  --icon-font-size: 20px;
+  --icon-margin-start: 0;
+  --icon-margin-end: 0;
+  --icon-padding-start: 0;
+  --icon-padding-end: 0;
+}
+
+/* ---------- Zona segura (barra de estado y barra de gestos) ----------
+ * En algunos teléfonos Android el WebView no informa `env(safe-area-inset-*)` y el encabezado quedaba
+ * debajo de la hora. Capacitor mide las barras del sistema y las publica en `--safe-area-inset-*`:
+ * se usa el mayor de los dos valores. */
+html:root {
+  --ion-safe-area-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --ion-safe-area-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --ion-safe-area-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --ion-safe-area-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+}
+
+/* ---------- Calendario para elegir fecha (ion-datetime en su modal) ----------
+ * Con el teléfono en modo oscuro los números salían blancos sobre blanco, y el modal no seguía el
+ * diseño. Aquí se fija la paleta clara de la app, esquinas redondeadas y el azul de marca. */
+ion-modal.v2-date-modal {
+  --width: min(360px, calc(100% - 32px));
+  --height: auto;
+  --border-radius: 28px;
+  --background: var(--v2-card);
+  --backdrop-opacity: 0.4;
+  --box-shadow: 0 24px 60px rgba(17, 19, 24, 0.22);
+
+  &::part(content) {
+    overflow: hidden;
+  }
+}
+
+ion-datetime.v2-datetime {
+  --background: var(--v2-card);
+  --background-rgb: 255, 255, 255;
+  --title-color: var(--v2-muted);
+  --ion-background-color: #ffffff;
+  --ion-background-color-rgb: 255, 255, 255;
+  --ion-text-color: #111318;
+  --ion-text-color-rgb: 17, 19, 24;
+  --ion-color-primary: #1466ff;
+  --ion-color-primary-rgb: 20, 102, 255;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #125ae0;
+  --ion-color-primary-tint: #2c75ff;
+  /* Escala de grises clara (Ionic la usa para días, cabeceras y bordes) */
+  --ion-color-step-50: #f3f3f3;
+  --ion-text-color-step-50: #1d1f24;
+  --ion-background-color-step-50: #f3f3f3;
+  --ion-color-step-100: #e7e7e8;
+  --ion-text-color-step-100: #292b2f;
+  --ion-background-color-step-100: #e7e7e8;
+  --ion-color-step-150: #dbdcdc;
+  --ion-text-color-step-150: #35363b;
+  --ion-background-color-step-150: #dbdcdc;
+  --ion-color-step-200: #cfd0d1;
+  --ion-text-color-step-200: #414246;
+  --ion-background-color-step-200: #cfd0d1;
+  --ion-color-step-250: #c4c4c5;
+  --ion-text-color-step-250: #4c4e52;
+  --ion-background-color-step-250: #c4c4c5;
+  --ion-color-step-300: #b8b8ba;
+  --ion-text-color-step-300: #585a5d;
+  --ion-background-color-step-300: #b8b8ba;
+  --ion-color-step-350: #acacae;
+  --ion-text-color-step-350: #646669;
+  --ion-background-color-step-350: #acacae;
+  --ion-color-step-400: #a0a1a3;
+  --ion-text-color-step-400: #707174;
+  --ion-background-color-step-400: #a0a1a3;
+  --ion-color-step-450: #949597;
+  --ion-text-color-step-450: #7c7d80;
+  --ion-background-color-step-450: #949597;
+  --ion-color-step-500: #88898c;
+  --ion-text-color-step-500: #88898c;
+  --ion-background-color-step-500: #88898c;
+  --ion-color-step-550: #7c7d80;
+  --ion-text-color-step-550: #949597;
+  --ion-background-color-step-550: #7c7d80;
+  --ion-color-step-600: #707174;
+  --ion-text-color-step-600: #a0a1a3;
+  --ion-background-color-step-600: #707174;
+  --ion-color-step-650: #646669;
+  --ion-text-color-step-650: #acacae;
+  --ion-background-color-step-650: #646669;
+  --ion-color-step-700: #585a5d;
+  --ion-text-color-step-700: #b8b8ba;
+  --ion-background-color-step-700: #585a5d;
+  --ion-color-step-750: #4c4e52;
+  --ion-text-color-step-750: #c4c4c5;
+  --ion-background-color-step-750: #4c4e52;
+  --ion-color-step-800: #414246;
+  --ion-text-color-step-800: #cfd0d1;
+  --ion-background-color-step-800: #414246;
+  --ion-color-step-850: #35363b;
+  --ion-text-color-step-850: #dbdcdc;
+  --ion-background-color-step-850: #35363b;
+  --ion-color-step-900: #292b2f;
+  --ion-text-color-step-900: #e7e7e8;
+  --ion-background-color-step-900: #292b2f;
+  --ion-color-step-950: #1d1f24;
+  --ion-text-color-step-950: #f3f3f3;
+  --ion-background-color-step-950: #1d1f24;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  color: #111318;
+  font-family: 'Inter', sans-serif;
+  border-radius: 28px;
+
+  &::part(calendar-day) {
+    font-size: 15px;
+    font-weight: 500;
+    color: #111318;
+  }
+
+  &::part(calendar-day disabled) {
+    color: #c9cdd6;
+  }
+
+  &::part(calendar-day today) {
+    color: #1466ff;
+    border-color: #1466ff;
+  }
+
+  &::part(calendar-day active),
+  &::part(calendar-day active):focus {
+    background: #1466ff;
+    border-color: #1466ff;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  &::part(month-year-button) {
+    color: #111318;
+    font-weight: 600;
+    text-transform: none;
+  }
+}
+
+/* Botones del calendario, con los botones de la app */
+.v2-datetime__actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 16px 16px;
+
+  .v2-btn {
+    flex: 1 1 0;
+  }
+}

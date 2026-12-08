@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Página de Login
+ * TaxOffix - Página de Login
  * =================================
  * Página de inicio de sesión con:
  * - Login con email y contraseña
@@ -25,9 +25,7 @@ import { Router } from '@angular/router';
 import {
   IonContent,
   IonInput,
-  IonButton,
   IonIcon,
-  IonSpinner,
   IonInputPasswordToggle,
   AlertController,
   LoadingController,
@@ -35,10 +33,13 @@ import {
 import { addIcons } from 'ionicons';
 import {
   fingerPrint,
+  receipt,
+  wallet,
   logInOutline,
   mailOutline,
   lockClosedOutline,
   alertCircleOutline,
+  informationCircleOutline,
 } from 'ionicons/icons';
 import {
   CustomerAuthService,
@@ -49,10 +50,30 @@ import {
   ICustomerTenantOption,
 } from '../../models/customer-login.interface';
 import {
+  applicationAccessNotice,
+  isOfficeSelectable,
+  loginErrorMessage,
+  officeStatusLabel,
+  PasswordChangeRequiredError,
+  unavailableOfficeNotice,
+} from '../../services/customer-login-outcome';
+import { PasswordChangePromptService } from '../../services/password-change-prompt.service';
+import { forgotPasswordHint, QuickSignInDisabledError } from '../../services/session-end';
+import { EndedAccess, SessionEndService } from '../../services/session-end.service';
+import { TripExportService } from '../../services/trip-export.service';
+import { AppMessageKey, t } from '../../i18n/app-messages';
+import { Browser } from '@capacitor/browser';
+import {
   businessOutline,
   locationOutline,
   arrowBackOutline,
+  navigate,
+  scanOutline,
+  chevronForward,
 } from 'ionicons/icons';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
+
+import { Capacitor } from '@capacitor/core';
 
 @Component({
   selector: 'app-login',
@@ -61,10 +82,9 @@ import {
     ReactiveFormsModule,
     IonContent,
     IonInput,
-    IonButton,
     IonIcon,
-    IonSpinner,
     IonInputPasswordToggle,
+    InfinityLoaderComponent,
   ],
   templateUrl: './login.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -77,6 +97,32 @@ export class LoginPage implements OnInit {
   private fb = inject(FormBuilder);
   private alertController = inject(AlertController);
   private loadingController = inject(LoadingController);
+  private sessionEnd = inject(SessionEndService);
+  private passwordChangePrompt = inject(PasswordChangePromptService);
+  private tripExport = inject(TripExportService);
+
+  // Aviso de por qué terminó la sesión
+  noticeMessage = '';
+  // Acceso a la app terminado: exportar lo pendiente y, si hay, abrir el portal.
+  endedAccess: EndedAccess | null = null;
+  // Caso comercial con portal disponible: botón «Open client portal».
+  accessPortalAction = false;
+
+  get forgotPasswordHint(): string {
+    return forgotPasswordHint();
+  }
+
+  text(key: AppMessageKey): string {
+    return t(key);
+  }
+
+  isOfficeSelectable(office: ICustomerTenantOption): boolean {
+    return isOfficeSelectable(office);
+  }
+
+  officeStatusLabel(office: ICustomerTenantOption): string | null {
+    return officeStatusLabel(office);
+  }
 
   // Formulario de login
   loginForm: FormGroup;
@@ -85,24 +131,83 @@ export class LoginPage implements OnInit {
   isLoading = false;
   errorMessage = '';
   biometryAvailable = false;
+  biometricEnabled = false;
   biometryType: 'fingerprint' | 'faceId' | 'iris' | null = null;
+
+  /** Lema animado: la palabra central cambia cada segundo. */
+  readonly heroWords = ['Registra', 'Deduce', 'Ahorra'];
+  /** Las palabras se repiten para que siempre haya una entrando y otra saliendo fuera de vista. */
+  readonly heroItems = [...this.heroWords, ...this.heroWords];
+  heroStep = 0;
+  /** Icono del mosaico por palabra (mismo orden que heroWords): cambia con la palabra del centro. */
+  readonly heroIcons = ['navigate', 'receipt', 'wallet'];
+  get heroIconIndex(): number {
+    return (this.heroStep + 1) % this.heroWords.length;
+  }
+  private heroTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * Fila de cada elemento. Recorren: in (bajo la vista) → bottom → mid → top → out (sobre la vista)
+   * → hidden (salto invisible de vuelta abajo). Así todo movimiento visible es una transición.
+   */
+  heroPos(index: number): 'top' | 'mid' | 'bottom' | 'in' | 'hidden' | 'out' {
+    const n = this.heroItems.length;
+    const slot = (((index - this.heroStep) % n) + n) % n;
+    return (['top', 'mid', 'bottom', 'in', 'hidden', 'out'] as const)[slot];
+  }
+
+  ionViewDidEnter(): void {
+    if (this.heroTimer || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this.heroTimer = setInterval(() => {
+      this.heroStep += 1;
+    }, 1000);
+  }
+
+  ionViewWillLeave(): void {
+    if (this.heroTimer) {
+      clearInterval(this.heroTimer);
+      this.heroTimer = null;
+    }
+  }
+
+  /** Plataforma nativa: decide qué símbolo biométrico se muestra en el login. */
+  readonly nativePlatform = Capacitor.getPlatform();
+
+  /** El botón biométrico se muestra siempre en iPhone y Android. */
+  get showBiometricButton(): boolean {
+    return this.biometryAvailable || this.nativePlatform === 'ios' || this.nativePlatform === 'android';
+  }
+
+  /** Face ID en iPhone, huella en Android; si el dispositivo informa su tipo, manda ese. */
+  get biometricKind(): 'faceId' | 'fingerprint' {
+    if (this.biometryType === 'faceId') return 'faceId';
+    if (this.biometryType) return 'fingerprint';
+    return this.nativePlatform === 'ios' ? 'faceId' : 'fingerprint';
+  }
 
   // Selección de oficina
   showCompanySelection = false;
   availableOffices: ICustomerTenantOption[] = [];
   private pendingDiscoverySessionRef: string | null = null;
+  private selectedOfficeName: string | null = null;
 
   constructor() {
     // Registrar iconos
     addIcons({
       fingerPrint,
+      receipt,
+      wallet,
       logInOutline,
       mailOutline,
       lockClosedOutline,
       alertCircleOutline,
+      informationCircleOutline,
       businessOutline,
       locationOutline,
       arrowBackOutline,
+      navigate,
+      scanOutline,
+      chevronForward,
     });
 
     // Inicializar formulario
@@ -113,6 +218,7 @@ export class LoginPage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    this.showSessionEndNotice();
     // Verificar si hay biometría disponible
     await this.checkBiometricAvailability();
     // La redirección si ya está autenticado se maneja con noAuthGuard en las rutas
@@ -121,7 +227,59 @@ export class LoginPage implements OnInit {
   /**
    * Verifica si hay biometría disponible en el dispositivo
    */
+  async ionViewWillEnter(): Promise<void> { this.showSessionEndNotice(); await this.checkBiometricAvailability(); }
+
+  private showSessionEndNotice(): void {
+    const notice = this.sessionEnd.takeNotice();
+    if (notice) this.noticeMessage = notice;
+    const ended = this.sessionEnd.takeEndedAccess();
+    if (ended) this.endedAccess = ended;
+  }
+
+  /** Portal web de la oficina (o el login central de clientes). */
+  async openClientPortal(): Promise<void> {
+    const url = this.sessionEnd.portalLoginUrl();
+    try {
+      await Browser.open({ url });
+    } catch {
+      window.open(url, '_blank');
+    }
+  }
+
+  /** Exporta lo que la sesión cerrada dejó sin sincronizar; no borra nada. */
+  async exportEndedTrips(): Promise<void> {
+    try {
+      const result = await this.tripExport.exportPending(this.endedAccess?.scope ?? undefined);
+      if (result === 'empty') this.noticeMessage = t('sync.exportEmpty');
+    } catch {
+      this.noticeMessage = t('sync.exportFailed');
+    }
+  }
+
+  private showAccessError(error: unknown, fallback: string): void {
+    this.errorMessage = loginErrorMessage(error, fallback);
+    this.accessPortalAction = applicationAccessNotice(error)?.portalAction ?? false;
+  }
+
+  private showUnavailableOffice(office: ICustomerTenantOption): void {
+    this.sessionEnd.rememberOffice(office.subdomain);
+    const notice = unavailableOfficeNotice(office);
+    this.errorMessage = notice.message;
+    this.accessPortalAction = notice.portalAction;
+  }
+
+  /** Sin forgot propio: abre el del portal de la oficina (o el login central de clientes). */
+  async openForgotPassword(): Promise<void> {
+    const url = this.sessionEnd.forgotPasswordUrl();
+    try {
+      await Browser.open({ url });
+    } catch {
+      window.open(url, '_blank');
+    }
+  }
+
   async checkBiometricAvailability(): Promise<void> {
+    this.biometryAvailable = false; this.biometricEnabled = false;
     try {
       // Verificar si el hardware biométrico está disponible
       const biometryType = await this.authService.checkBiometricAvailability();
@@ -146,7 +304,8 @@ export class LoginPage implements OnInit {
         // Verificar si hay credenciales biométricas guardadas
         const biometricEnabled =
           await this.authService.isBiometricLoginEnabled();
-        this.biometryAvailable = biometricEnabled;
+        this.biometryAvailable = true;
+        this.biometricEnabled = biometricEnabled;
 
         console.log(
           'Biometría disponible:',
@@ -175,6 +334,9 @@ export class LoginPage implements OnInit {
 
     this.isLoading = true;
     this.errorMessage = '';
+    this.noticeMessage = '';
+    this.endedAccess = null;
+    this.accessPortalAction = false;
 
     // Limpiar localStorage antes del login
     this.authService.clearStorageBeforeLogin();
@@ -202,6 +364,13 @@ export class LoginPage implements OnInit {
           this.availableOffices = response.offices;
           this.pendingDiscoverySessionRef = response.discoverySessionRef;
 
+          // Una sola oficina sin acceso: el motivo directo, sin selector.
+          if (response.offices.length === 1 && !isOfficeSelectable(response.offices[0])) {
+            this.showUnavailableOffice(response.offices[0]);
+            this.isLoading = false;
+            return;
+          }
+
           if (response.offices.length === 1 && !response.offices[0].mfaRequired) {
             // selectOffice() is guarded by isLoading for user clicks; the initial
             // login request is still loading here, so complete the single-office
@@ -219,8 +388,8 @@ export class LoginPage implements OnInit {
       },
       error: (error) => {
         console.error('Error en login:', error);
-        this.errorMessage =
-          error?.error?.message || error?.message || 'Error al iniciar sesión';
+        if (this.promptPasswordChange(error)) return;
+        this.showAccessError(error, 'Error al iniciar sesión');
         this.isLoading = false;
       },
       complete: () => {
@@ -234,6 +403,12 @@ export class LoginPage implements OnInit {
    */
   async selectOffice(office: ICustomerTenantOption): Promise<void> {
     if (!this.pendingDiscoverySessionRef || this.isLoading) return;
+    // Deshabilitada: se explica el motivo sin pedir el código.
+    if (!isOfficeSelectable(office)) {
+      this.showUnavailableOffice(office);
+      return;
+    }
+    this.accessPortalAction = false;
 
     if (office.mfaRequired) {
       const alert = await this.alertController.create({
@@ -272,6 +447,8 @@ export class LoginPage implements OnInit {
     mfaCode?: string
   ): void {
     if (!this.pendingDiscoverySessionRef) return;
+    this.sessionEnd.rememberOffice(office.subdomain);
+    this.selectedOfficeName = office.name;
 
     this.isLoading = true;
     this.errorMessage = '';
@@ -289,10 +466,8 @@ export class LoginPage implements OnInit {
         },
         error: (error) => {
           console.error('Error en login con oficina:', error);
-          this.errorMessage =
-            error?.error?.message ||
-            error?.message ||
-            'Error al seleccionar la oficina';
+          if (this.promptPasswordChange(error)) return;
+          this.showAccessError(error, 'Error al seleccionar la oficina');
           this.isLoading = false;
         },
       });
@@ -342,11 +517,21 @@ export class LoginPage implements OnInit {
         await this.completeLoginFlow();
       },
       error: (error) => {
-        this.errorMessage =
-          error?.error?.message || 'No se pudo transferir la sesión.';
+        this.showAccessError(error, 'No se pudo transferir la sesión.');
         this.isLoading = false;
       },
     });
+  }
+
+  /** Cambio obligatorio: sin sesión; la hoja lleva al portal de la oficina. */
+  private promptPasswordChange(error: unknown): boolean {
+    if (!(error instanceof PasswordChangeRequiredError)) return false;
+    this.isLoading = false;
+    this.showCompanySelection = false;
+    this.pendingDiscoverySessionRef = null;
+    this.loginForm.get('password')?.reset();
+    void this.passwordChangePrompt.show(error, this.selectedOfficeName);
+    return true;
   }
 
   /**
@@ -357,6 +542,7 @@ export class LoginPage implements OnInit {
     this.availableOffices = [];
     this.pendingDiscoverySessionRef = null;
     this.errorMessage = '';
+    this.accessPortalAction = false;
   }
 
   /**
@@ -396,6 +582,16 @@ export class LoginPage implements OnInit {
    * Inicia sesión usando biometría
    */
   async loginWithBiometrics(): Promise<void> {
+    if (this.isLoading) return;
+    if (!this.biometricEnabled) {
+      const alert = await this.alertController.create({
+        header: 'Activar acceso biométrico',
+        message: 'Inicia sesión con tu correo y contraseña. Después podrás activar ' + (this.biometricKind === 'faceId' ? 'Face ID' : 'la huella digital') + ' para los próximos accesos en este dispositivo.',
+        buttons: ['Entendido'],
+      });
+      await alert.present(); return;
+    }
+    this.isLoading = true;
     const loading = await this.loadingController.create({
       message: 'Verificando...',
       spinner: 'crescent',
@@ -419,6 +615,13 @@ export class LoginPage implements OnInit {
 
       console.error('Error en login biométrico:', error);
 
+      // El servidor cerró la sesión: la biometría ya se borró
+      if (error instanceof QuickSignInDisabledError) {
+        this.biometricEnabled = false;
+        this.noticeMessage = error.message;
+        return;
+      }
+
       // Verificar si es un error de token expirado o credenciales inválidas
       if (
         error.message?.includes('401') ||
@@ -435,7 +638,7 @@ export class LoginPage implements OnInit {
         });
         await alert.present();
       }
-    }
+    } finally { this.isLoading = false; }
   }
 
   /**
@@ -469,13 +672,17 @@ export class LoginPage implements OnInit {
         {
           text: 'Sí, activar',
           handler: async () => {
-            await this.authService.setBiometricLoginEnabled(true);
+            try {
+              await this.authService.setBiometricLoginEnabled(true);
+              this.biometricEnabled = true;
+            } catch { this.errorMessage = 'No se pudo activar la huella. Puedes reintentarlo desde Mi Perfil.'; }
           },
         },
       ],
     });
 
     await alert.present();
+    await alert.onDidDismiss();
   }
 
   /**

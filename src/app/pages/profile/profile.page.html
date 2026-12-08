@@ -1,47 +1,78 @@
-<ion-header>
-    <ion-toolbar color="primary">
-        <ion-title>Mi Perfil</ion-title>
-    </ion-toolbar>
-</ion-header>
+<ion-content class="v2-content" [fullscreen]="true">
+    <div class="v2-page v2-page--tabs">
+        <!-- Encabezado -->
+        <header class="v2-header">
+            <div class="v2-header__text">
+                <h1 class="v2-title">Mi perfil</h1>
+                <p class="v2-subtitle">Tu cuenta, vehículos y tracking</p>
+            </div>
+            <a class="v2-glass-btn" routerLink="/tabs/settings" aria-label="Ajustes y soporte">
+                <ion-icon name="settings-outline" aria-hidden="true"></ion-icon>
+            </a>
+        </header>
 
-<ion-content class="ion-padding">
-    <!-- Sección de Usuario -->
-    <div class="profile-header">
-        <div class="avatar-container" (click)="changeProfilePhoto()">
-            <ion-avatar class="profile-avatar">
-                <img [src]="profilePhoto || defaultAvatar" alt="Perfil" />
-            </ion-avatar>
-            <div class="avatar-edit-badge">
-                <ion-icon name="camera-outline"></ion-icon>
+        <!-- Usuario -->
+        <div class="v2-card user-card">
+            <button type="button" class="user-avatar" (click)="changeProfilePhoto()"
+                aria-label="Cambiar foto de perfil">
+                <img [src]="profilePhoto || defaultAvatar" (error)="profilePhoto = null" alt="Perfil" />
+                <span class="user-avatar__badge" aria-hidden="true">
+                    <ion-icon name="camera-outline"></ion-icon>
+                </span>
+            </button>
+            <div class="user-card__text">
+                <h2 class="user-name">{{ user?.firstName }} {{ user?.lastName }}</h2>
+                <p class="user-email">{{ user?.email }}</p>
             </div>
         </div>
-        <h2 class="user-name">{{ user?.firstName }} {{ user?.lastName }}</h2>
-        <p class="user-email">{{ user?.email }}</p>
-    </div>
 
-    <!-- Vehículos -->
-    <ion-card>
-        <ion-card-header>
-            <ion-card-title>
-                <ion-icon name="car-outline"></ion-icon>
-                Mis Vehículos
-            </ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-            <!-- Lista de vehículos -->
+        <!-- Vehículos -->
+        <section class="v2-section">
+            <div class="v2-section__head">
+                <h2 class="v2-section-title">Vehículos</h2>
+                <button type="button" class="v2-link add-link add-vehicle" [disabled]="vehicleLimitReached" (click)="addVehicle()"
+                    aria-label="Agregar vehículo (opcional)">
+                    <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+                    Agregar
+                </button>
+            </div>
+
+            @if (vehicleLimitReached) {
+            <p class="vehicle-limit">{{ tr('vehicle.limitReached', { max: maxVehicles }) }}</p>
+            }
             @if (vehicles.length > 0) {
             @for (vehicle of vehicles; track vehicle.id) {
             <div class="vehicle-card" [class.default]="vehicle.isDefault">
-                <div class="vehicle-photo" (click)="changeVehiclePhoto(vehicle)">
-                    @if (vehicle.photo) {
-                    <img [src]="vehicle.photo" alt="Vehículo" />
+                <button type="button" class="vehicle-photo" [class.dimmed]="photoDimmed(vehicle)"
+                    [disabled]="!canManagePhotos" [attr.aria-label]="photoLabel(vehicle)"
+                    (click)="changeVehiclePhoto(vehicle)">
+                    @if (photoSrc(vehicle); as src) {
+                    <img [src]="src" [alt]="photoAlt(vehicle)" (error)="photoUnavailable(vehicle)" />
+                    } @else if (vehicle.id && photoLoading[vehicle.id]) {
+                    <ion-skeleton-text class="photo-skeleton" [animated]="!reducedMotion"></ion-skeleton-text>
                     } @else {
-                    <ion-icon name="car-outline"></ion-icon>
+                    <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
                     }
-                    <div class="photo-edit">
-                        <ion-icon name="camera-outline"></ion-icon>
-                    </div>
-                </div>
+                    @switch (photoPhase(vehicle)) {
+                    @case ('uploading') {
+                    <span class="photo-badge" aria-hidden="true"><app-infinity-loader [size]="14" [light]="true"></app-infinity-loader></span>
+                    }
+                    @case ('verifying') {
+                    <span class="photo-badge" aria-hidden="true"><app-infinity-loader [size]="14" [light]="true"></app-infinity-loader></span>
+                    }
+                    @case ('inReview') {
+                    <span class="photo-badge" aria-hidden="true"><ion-icon name="time-outline"></ion-icon></span>
+                    }
+                    @case ('failed') {
+                    <span class="photo-badge warning" aria-hidden="true"><ion-icon name="alert-circle-outline"></ion-icon></span>
+                    }
+                    @default {
+                    @if (canManagePhotos) {
+                    <span class="photo-badge edit" aria-hidden="true"><ion-icon name="camera-outline"></ion-icon></span>
+                    }
+                    }
+                    }
+                </button>
                 <div class="vehicle-info">
                     <div class="vehicle-plate">{{ vehicle.plate }}</div>
                     <div class="vehicle-details">
@@ -51,62 +82,71 @@
                         @if (vehicle.year) {
                         <span> ({{ vehicle.year }})</span>
                         }
+                        <span class="vehicle-mileage">
+                            @if (vehicle.make || vehicle.model || vehicle.year) { · }
+                            {{ vehicle.currentMileage | number:'1.0-0' }} millas
+                        </span>
                     </div>
-                    <div class="vehicle-mileage">
-                        <ion-icon name="speedometer-outline"></ion-icon>
-                        {{ vehicle.currentMileage | number:'1.0-0' }} millas
-                    </div>
+                    <p class="vehicle-photo-status" [class.failed]="photoPhase(vehicle) === 'failed'" aria-live="polite">
+                        @if (photoStatusText(vehicle); as status) {
+                        {{ status }}@if (photoPhase(vehicle) === 'uploading') { {{ photoProgress(vehicle) }}%}
+                        }
+                    </p>
+                    @if (canRetryPhoto(vehicle)) {
+                    <button type="button" class="photo-retry" (click)="retryVehiclePhoto(vehicle)">
+                        {{ tr('vehiclePhoto.action.retry') }}
+                    </button>
+                    }
                 </div>
                 <div class="vehicle-actions">
                     @if (vehicle.isDefault) {
-                    <ion-chip color="primary">Activo</ion-chip>
+                    <span class="vehicle-badge">Activo</span>
                     } @else {
-                    <ion-button fill="clear" size="small" (click)="setDefaultVehicle(vehicle)">
+                    <button type="button" class="vehicle-use" (click)="setDefaultVehicle(vehicle)">
                         Usar
-                    </ion-button>
+                    </button>
                     }
-                    <ion-button fill="clear" size="small" (click)="editVehicle(vehicle)">
-                        <ion-icon name="create-outline" slot="icon-only"></ion-icon>
-                    </ion-button>
-                    <ion-button fill="clear" size="small" color="danger" (click)="deleteVehicle(vehicle)">
-                        <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
-                    </ion-button>
+                    <button type="button" class="icon-btn" (click)="editVehicle(vehicle)"
+                        aria-label="Editar vehículo">
+                        <ion-icon name="create-outline" aria-hidden="true"></ion-icon>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn--danger" (click)="deleteVehicle(vehicle)"
+                        aria-label="Eliminar vehículo">
+                        <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+                    </button>
                 </div>
             </div>
             }
             } @else {
-            <div class="empty-vehicles">
-                <ion-icon name="car-outline"></ion-icon>
-                <p>No hay vehículos registrados</p>
-                <p class="hint">Agregar un vehículo es opcional</p>
+            <div class="v2-card">
+                <div class="v2-empty">
+                    <ion-icon name="car-outline" aria-hidden="true"></ion-icon>
+                    <h3>No hay vehículos registrados</h3>
+                    <p>Agregar un vehículo es opcional</p>
+                </div>
+                <button type="button" class="v2-btn v2-btn--soft v2-btn--sm" (click)="addVehicle()">
+                    <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+                    Agregar vehículo (opcional)
+                </button>
             </div>
             }
+        </section>
 
-            <ion-button expand="block" fill="outline" (click)="addVehicle()">
-                <ion-icon name="add-outline" slot="start"></ion-icon>
-                Agregar Vehículo (Opcional)
-            </ion-button>
-        </ion-card-content>
-    </ion-card>
-
-    <!-- Configuración de Tracking -->
-    <ion-card>
-        <ion-card-header>
-            <ion-card-title>
-                <ion-icon name="settings-outline"></ion-icon>
-                Configuración de Tracking
-            </ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-            <ion-list lines="none">
+        <!-- Tracking -->
+        <section class="v2-section">
+            <h2 class="v2-section-title">Tracking</h2>
+            <div class="v2-list-card">
                 <!-- Auto-stop -->
-                <ion-item>
-                    <ion-icon name="time-outline" slot="start" color="primary"></ion-icon>
-                    <ion-label>
-                        <h3>Tiempo de Auto-Stop</h3>
-                        <p>Finalizar viaje después de estar detenido</p>
-                    </ion-label>
-                    <ion-select [(ngModel)]="autoStopMinutes" (ionChange)="saveAutoStopSetting()" interface="popover">
+                <div class="v2-row setting-row">
+                    <span class="v2-tile neutral" aria-hidden="true">
+                        <ion-icon name="time-outline"></ion-icon>
+                    </span>
+                    <div class="v2-row__body">
+                        <span class="setting-label">Auto-stop</span>
+                        <span class="setting-desc">Finalizar viaje después de estar detenido</span>
+                    </div>
+                    <ion-select [(ngModel)]="autoStopMinutes" (ionChange)="saveAutoStopSetting()" interface="popover"
+                        aria-label="Tiempo de auto-stop">
                         <ion-select-option [value]="1">1 minuto</ion-select-option>
                         <ion-select-option [value]="2">2 minutos</ion-select-option>
                         <ion-select-option [value]="5">5 minutos</ion-select-option>
@@ -118,86 +158,82 @@
                         <ion-select-option [value]="240">4 horas</ion-select-option>
                         <ion-select-option [value]="0">Desactivado (manual)</ion-select-option>
                     </ion-select>
-                </ion-item>
+                </div>
 
                 <!-- Detección de conducción -->
-                <ion-item>
-                    <ion-icon name="car-outline" slot="start" color="primary"></ion-icon>
-                    <ion-label>
-                        <h3>Detectar Conducción</h3>
-                        <p>Preguntar si iniciar tracking al detectar movimiento</p>
-                    </ion-label>
-                    <ion-toggle [(ngModel)]="drivingDetectionEnabled"
-                        (ionChange)="saveDrivingDetectionSetting()"></ion-toggle>
-                </ion-item>
+                <div class="v2-row setting-row">
+                    <span class="v2-tile neutral" aria-hidden="true">
+                        <ion-icon name="car-outline"></ion-icon>
+                    </span>
+                    <div class="v2-row__body">
+                        <span class="setting-label">Detectar conducción</span>
+                        <span class="setting-desc">Preguntar si iniciar tracking al detectar movimiento</span>
+                    </div>
+                    <ion-toggle class="v2-toggle" [(ngModel)]="drivingDetectionEnabled"
+                        (ionChange)="saveDrivingDetectionSetting()" aria-label="Detectar conducción"></ion-toggle>
+                </div>
 
                 <!-- Propósito por defecto -->
-                <ion-item>
-                    <ion-icon name="briefcase-outline" slot="start" color="primary"></ion-icon>
-                    <ion-label>
-                        <h3>Propósito por Defecto</h3>
-                        <p>Para nuevos viajes</p>
-                    </ion-label>
-                    <ion-select [(ngModel)]="defaultPurpose" (ionChange)="saveDefaultPurpose()" interface="popover">
+                <div class="v2-row setting-row">
+                    <span class="v2-tile neutral" aria-hidden="true">
+                        <ion-icon name="briefcase-outline"></ion-icon>
+                    </span>
+                    <div class="v2-row__body">
+                        <span class="setting-label">Propósito por defecto</span>
+                        <span class="setting-desc">Para nuevos viajes</span>
+                    </div>
+                    <ion-select [(ngModel)]="defaultPurpose" (ionChange)="saveDefaultPurpose()" interface="popover"
+                        aria-label="Propósito por defecto">
                         <ion-select-option value="business">Negocios</ion-select-option>
                         <ion-select-option value="medical">Médico</ion-select-option>
                         <ion-select-option value="moving">Mudanza</ion-select-option>
                         <ion-select-option value="personal">Personal</ion-select-option>
                     </ion-select>
-                </ion-item>
-            </ion-list>
-        </ion-card-content>
-    </ion-card>
+                </div>
 
-    <!-- Seguridad -->
-    @if (biometricAvailable) {
-    <ion-card>
-        <ion-card-header>
-            <ion-card-title>
-                <ion-icon name="shield-checkmark-outline"></ion-icon>
-                Seguridad
-            </ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-            <ion-list lines="none">
-                <ion-item>
-                    <ion-icon name="finger-print-outline" slot="start" color="primary"></ion-icon>
-                    <ion-label>
-                        <h3>Login con {{ biometricType }}</h3>
-                        <p>Iniciar sesión rápido con {{ biometricType }}</p>
-                    </ion-label>
-                    <ion-toggle [(ngModel)]="biometricEnabled" (ionChange)="toggleBiometric()"></ion-toggle>
-                </ion-item>
-            </ion-list>
-        </ion-card-content>
-    </ion-card>
-    }
+                <!-- Seguridad -->
+                @if (biometricAvailable) {
+                <div class="v2-row setting-row">
+                    <span class="v2-tile neutral" aria-hidden="true">
+                        <ion-icon name="finger-print-outline"></ion-icon>
+                    </span>
+                    <div class="v2-row__body">
+                        <span class="setting-label">Login con {{ biometricType }}</span>
+                        <span class="setting-desc">Iniciar sesión rápido con {{ biometricType }}</span>
+                    </div>
+                    <ion-toggle class="v2-toggle" [(ngModel)]="biometricEnabled" (ionChange)="toggleBiometric()"
+                        [attr.aria-label]="'Login con ' + biometricType"></ion-toggle>
+                </div>
+                }
+            </div>
+        </section>
 
-    <!-- Información -->
-    <ion-card>
-        <ion-card-header>
-            <ion-card-title>
-                <ion-icon name="information-circle-outline"></ion-icon>
-                Información
-            </ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-            <ion-list lines="none">
-                <ion-item>
-                    <ion-label>Tarifa IRS por Milla</ion-label>
-                    <ion-note slot="end">{{ mileageRate == null ? 'Sin tarifa configurada' : mileageRate + ' ' + mileageCurrency + '/milla' }}</ion-note>
-                </ion-item>
-                <ion-item>
-                    <ion-label>Versión de la App</ion-label>
-                    <ion-note slot="end">{{ appVersion }}</ion-note>
-                </ion-item>
-            </ion-list>
-        </ion-card-content>
-    </ion-card>
+        <!-- Información -->
+        <div class="v2-list-card">
+            <div class="v2-row setting-row">
+                <span class="v2-tile neutral" aria-hidden="true">
+                    <ion-icon name="speedometer-outline"></ion-icon>
+                </span>
+                <div class="v2-row__body">
+                    <span class="setting-label">Tasa del IRS (negocios)</span>
+                </div>
+                <span class="setting-value">{{ mileageRateText }}</span>
+            </div>
+            <div class="v2-row setting-row">
+                <span class="v2-tile neutral" aria-hidden="true">
+                    <ion-icon name="information-circle-outline"></ion-icon>
+                </span>
+                <div class="v2-row__body">
+                    <span class="setting-label">Versión</span>
+                </div>
+                <span class="setting-value">{{ appVersion }}</span>
+            </div>
+        </div>
 
-    <!-- Cerrar Sesión -->
-    <ion-button expand="block" color="danger" fill="outline" (click)="logout()" class="logout-btn">
-        <ion-icon name="log-out-outline" slot="start"></ion-icon>
-        Cerrar Sesión
-    </ion-button>
+        <!-- Cerrar sesión -->
+        <button type="button" class="v2-btn v2-btn--danger" (click)="logout()">
+            <ion-icon name="log-out-outline" aria-hidden="true"></ion-icon>
+            Cerrar sesión
+        </button>
+    </div>
 </ion-content>

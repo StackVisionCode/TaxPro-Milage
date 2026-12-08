@@ -1,33 +1,36 @@
 <ion-tabs>
-    <!-- Contenido de los tabs se renderiza aquí automáticamente -->
-
-    <!-- Barra de navegación flotante con efecto glass -->
+    <!-- Barra inferior v2: blanca, esquinas superiores redondeadas, icono + etiqueta -->
     <ion-tab-bar slot="bottom">
 
-        <!-- Tab: Dashboard -->
         <ion-tab-button tab="dashboard">
-            <i class="fa-solid fa-house"></i>
+            <ion-icon name="home-outline" aria-hidden="true"></ion-icon>
+            <ion-label>Inicio</ion-label>
         </ion-tab-button>
 
-        <!-- Tab: Historial -->
         <ion-tab-button tab="history">
-            <ion-icon name="time"></ion-icon>
-            <!-- <ion-label>Historial</ion-label> -->
+            <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+            <ion-label>Historial</ion-label>
         </ion-tab-button>
 
-        <!-- Tab: Tracking (Center Button) -->
         <ion-tab-button tab="tracking">
-            <i class="fa-solid fa-location-arrow"></i>
+            <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+            <ion-label>Tracking</ion-label>
         </ion-tab-button>
 
-        <!-- Tab: Profile -->
-        <ion-tab-button tab="profile">
-            <i class="fa-solid fa-user"></i>
-
+        <ion-tab-button [routerLink]="['/communication']" aria-label="Chat, llamadas y notificaciones">
+            <ion-icon name="chatbubbles-outline" aria-hidden="true"></ion-icon>
+            @if (summary.unreadMessages() > 0) {
+            <ion-badge class="tab-badge" aria-label="Mensajes sin leer">{{ summary.unreadMessages() > 99 ? '99+' : summary.unreadMessages() }}</ion-badge>
+            }
+            <ion-label>Chat</ion-label>
         </ion-tab-button>
 
-        <ion-tab-button tab="settings">
-            <i class="fa-solid fa-gear"></i>
+        <ion-tab-button tab="more">
+            <ion-icon name="grid-outline" aria-hidden="true"></ion-icon>
+            @if (summary.pendingInMore() > 0) {
+            <ion-badge class="tab-badge" aria-label="Pendientes en Más">{{ summary.pendingInMore() > 99 ? '99+' : summary.pendingInMore() }}</ion-badge>
+            }
+            <ion-label>Más</ion-label>
         </ion-tab-button>
 
     </ion-tab-bar>

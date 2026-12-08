@@ -1,8 +1,11 @@
+import { MobileSessionService } from '../communication/mobile-session.service';
+import { MobilePushService } from '../communication/mobile-push.service';
 import { isPendingTrackingStorageKey } from './tracking-storage-keys';
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, OnDestroy } from '@angular/core';
+import { inject, Injectable, Injector, OnDestroy } from '@angular/core';
 import {
   BehaviorSubject,
+  firstValueFrom,
   defer,
   catchError,
   from,
@@ -27,6 +30,11 @@ import {
   ITakeoverResponse,
 } from '../models/customer-login.interface';
 import { CustomerTokenService } from './customer-token.service';
+import { ApplicationAccessStore } from './application-access';
+import { interpretLoginResponse, MfaSetupRequiredError, PasswordChangeRequiredError } from './customer-login-outcome';
+import { QuickSignInDisabledError, renewQuickSignIn } from './session-end';
+import { BiometricSessionCopy, BiometricTokens } from './biometric-session';
+import { SessionEndService } from './session-end.service';
 import { environment } from '../../environments/environment';
 import { NativeBiometric, BiometryType } from '@capgo/capacitor-native-biometric';
 import { Capacitor } from '@capacitor/core';
@@ -50,6 +58,8 @@ export class CustomerAuthService implements OnDestroy {
   private tripService : TripService = inject(TripService);
   private trackingService : GpsTrackingService = inject(GpsTrackingService);
   private router = inject(Router);
+  private injector = inject(Injector);
+  private applicationAccess = inject(ApplicationAccessStore);
 
   public currentCustomerSubject = new BehaviorSubject<ICustomerProfile | null>(null);
   currentCustomer$ = this.currentCustomerSubject.asObservable();
@@ -62,13 +72,29 @@ export class CustomerAuthService implements OnDestroy {
   }>();
   public assignmentChanged$ = this.assignmentChangedSubject.asObservable();
 
+  private biometricCopy = new BiometricSessionCopy(
+    {
+      get: () => NativeBiometric.getCredentials({ server: environment.apiUrl }),
+      set: (credentials) => NativeBiometric.setCredentials({ ...credentials, server: environment.apiUrl }),
+    },
+    () => localStorage.getItem('biometric_login_enabled') === 'true'
+  );
+
   constructor() {
 
 
 
+    if (Capacitor.isNativePlatform()) {
+      this.biometricCopy.follow(this.customerTokenService.token$, () => ({
+        refreshToken: this.customerTokenService.refreshToken,
+        email: this.customerTokenService.getCustomerEmailFromToken(),
+        sessionExpiresAtUtc: this.customerTokenService.sessionExpiresAtUtc,
+      }));
+    }
+
     const token = this.customerTokenService.token;
     if (token) {
-      this.loadCustomerProfile().subscribe();
+      this.loadCustomerProfile().subscribe({ error: () => undefined });
     }
   }
 
@@ -106,6 +132,9 @@ export class CustomerAuthService implements OnDestroy {
       )
       .pipe(
         switchMap((response) => {
+          if (response.mfaSetupRequired) {
+            return throwError(() => new MfaSetupRequiredError());
+          }
           const tokens = response.tokens;
           if (!tokens?.accessToken || !tokens.refreshToken) {
             return throwError(() => new Error('No se recibieron tokens de sesión.'));
@@ -113,7 +142,8 @@ export class CustomerAuthService implements OnDestroy {
 
           this.customerTokenService.setTokens(
             tokens.accessToken,
-            tokens.refreshToken
+            tokens.refreshToken,
+            tokens.sessionExpiresAtUtc ?? null
           );
           return this.loadCustomerProfile().pipe(map(() => true));
         })
@@ -123,15 +153,31 @@ export class CustomerAuthService implements OnDestroy {
   private processLoginResponse(
     response: ICustomerLoginResponse
   ): Observable<ICustomerLoginResponse> {
-    if (!response.accessToken || !response.refreshToken) {
+    const outcome = interpretLoginResponse(response);
+    // Un token que solo sirve para configurar MFA no se guarda: la API de la app lo rechaza.
+    if (outcome.kind === 'mfaSetupRequired') {
+      return throwError(() => new MfaSetupRequiredError());
+    }
+    // Cambio obligatorio: no se guardan los tokens ni la biometría; se cierra la sesión restringida.
+    if (outcome.kind === 'passwordChangeRequired') {
+      this.discardRestrictedSession(outcome.accessToken);
+      return throwError(() => new PasswordChangeRequiredError(outcome.portalUrl));
+    }
+    if (outcome.kind !== 'session') {
       return of(response);
     }
 
-    this.customerTokenService.setTokens(
-      response.accessToken,
-      response.refreshToken
-    );
+    this.customerTokenService.setTokens(outcome.accessToken, outcome.refreshToken, response.sessionExpiresAtUtc ?? null);
     return this.loadCustomerProfile().pipe(map(() => response));
+  }
+
+  private discardRestrictedSession(accessToken: string | undefined): void {
+    if (!accessToken) return;
+    this.http
+      .post<void>(`${environment.apiUrl}${environment.endpoints.logout}`, {}, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      .subscribe({ error: () => undefined });
   }
 
   loadCustomerProfile(): Observable<ICustomerProfile | null> {
@@ -164,7 +210,9 @@ export class CustomerAuthService implements OnDestroy {
             permissions: response.permissions,
             timeZoneId: response.timeZoneId,
           };
+          this.applicationAccess.set(response.applicationAccess);
           this.currentCustomerSubject.next(customer);
+          this.injector.get(SessionEndService).rememberOffice(response.tenant?.subDomain);
           return customer;
         }),
         catchError((error) => {
@@ -188,8 +236,11 @@ export class CustomerAuthService implements OnDestroy {
     );
   }
 
+  private calls=inject(MobileSessionService);
+  private push=inject(MobilePushService);
+
   logout(): Observable<boolean> {
-    return defer(()=>this.trackingService.suspendForLogout()).pipe(
+    return defer(async()=>{await this.calls.leaveForLogout();await this.push.revoke();await this.trackingService.suspendForLogout();}).pipe(
       switchMap(()=>this.http.post<void>(`${environment.apiUrl}${environment.endpoints.logout}`, {}).pipe(
         catchError(error => {
           console.warn('Error al notificar logout al servidor; se cierra la sesion local:',error);
@@ -211,6 +262,7 @@ export class CustomerAuthService implements OnDestroy {
   private clearInMemoryState(): void {
     this.customerTokenService.removeTokens();
     this.currentCustomerSubject.next(null);
+    this.applicationAccess.clear();
 
     // Limpiar cache de trips si existe
     if (this.tripService) {
@@ -368,6 +420,7 @@ export class CustomerAuthService implements OnDestroy {
     keysToRemove.forEach((key) => localStorage.removeItem(key));
     this.customerTokenService.removeTokens();
     this.currentCustomerSubject.next(null);
+    this.applicationAccess.clear();
   }
 
   /**
@@ -405,22 +458,18 @@ export class CustomerAuthService implements OnDestroy {
    */
   async setBiometricLoginEnabled(enabled: boolean): Promise<void> {
     if (enabled) {
+      if (!Capacitor.isNativePlatform() || !await this.checkBiometricAvailability()) throw new Error('No hay biometría disponible en este dispositivo.');
+      await NativeBiometric.verifyIdentity({reason: 'Activa el acceso con tu huella en TaxOffix', title: 'Activar acceso biométrico'});
       const currentCustomer = this.currentCustomerSubject.value;
       const token = this.customerTokenService.token;
       const refreshToken = this.customerTokenService.refreshToken;
 
       if (token) {
         try {
-          // Guardamos los tokens como JSON para poder recuperarlos después
-          const credentialsData = JSON.stringify({
+          await this.biometricCopy.save(this.customerTokenService.getCustomerEmailFromToken() || currentCustomer?.email || 'user', {
             accessToken: token,
-            refreshToken: refreshToken || token
-          });
-
-          await NativeBiometric.setCredentials({
-            username: currentCustomer?.email || this.customerTokenService.getCustomerEmailFromToken() || 'user',
-            password: credentialsData,
-            server: environment.apiUrl
+            refreshToken: refreshToken || token,
+            sessionExpiresAtUtc: this.customerTokenService.sessionExpiresAtUtc,
           });
           localStorage.setItem('biometric_login_enabled', 'true');
           localStorage.setItem('biometric_credentials', 'true');
@@ -455,7 +504,7 @@ export class CustomerAuthService implements OnDestroy {
     try {
       // verifyIdentity lanza excepción si falla, no retorna valor
       await NativeBiometric.verifyIdentity({
-        reason: 'Inicia sesión en TaxPro Mileage',
+        reason: 'Inicia sesión en TaxOffix',
         title: 'Autenticación biométrica',
         subtitle: 'Usa tu huella digital o Face ID',
         description: 'Verifica tu identidad para acceder a tu cuenta'
@@ -467,55 +516,45 @@ export class CustomerAuthService implements OnDestroy {
       });
 
       if (credentials && credentials.password) {
-        let accessToken: string;
-        let refreshToken: string;
+        let tokens: BiometricTokens;
 
         try {
           // Intentar parsear como JSON (nuevo formato)
-          const tokensData = JSON.parse(credentials.password);
-          accessToken = tokensData.accessToken;
-          refreshToken = tokensData.refreshToken;
+          tokens = JSON.parse(credentials.password);
         } catch {
           // Si falla el parse, es el formato antiguo (solo token)
-          accessToken = credentials.password;
-          refreshToken = credentials.password;
+          tokens = { accessToken: credentials.password, refreshToken: credentials.password, sessionExpiresAtUtc: null };
         }
 
-        // Verificar si el token está expirado
-        const isTokenExpired = this.isTokenExpired(accessToken);
+        if (this.isTokenExpired(tokens.accessToken)) {
+          // Rechazo del servidor: borra la biometría y avisa; por red se conserva.
+          const newTokens = await renewQuickSignIn(
+            () => this.refreshTokens(tokens.refreshToken),
+            () => this.setBiometricLoginEnabled(false)
+          );
+          if (newTokens) {
+            tokens = newTokens;
 
-        if (isTokenExpired) {
-          // Intentar refrescar el token usando el refreshToken
-          try {
-            const newTokens = await this.refreshTokens(refreshToken);
-            if (newTokens) {
-              accessToken = newTokens.accessToken;
-              refreshToken = newTokens.refreshToken;
-
-              // Actualizar credenciales biométricas con los nuevos tokens
-              await this.updateBiometricCredentials(credentials.username, accessToken, refreshToken);
-            } else {
-              // No se pudo refrescar, el usuario debe hacer login manual
-              return false;
-            }
-          } catch (refreshError) {
-            console.error('Error refreshing token:', refreshError);
-            // El refreshToken también expiró o falló
+            // Actualizar credenciales biométricas con los nuevos tokens
+            await this.updateBiometricCredentials(credentials.username, tokens);
+          } else {
+            // No se pudo refrescar, el usuario debe hacer login manual
             return false;
           }
         }
 
         // Establecer los tokens (frescos o recién refrescados)
-        this.customerTokenService.setTokens(accessToken, refreshToken);
+        this.customerTokenService.setTokens(tokens.accessToken, tokens.refreshToken, tokens.sessionExpiresAtUtc ?? null);
 
         // Cargar el perfil del usuario
-        await this.loadCustomerProfile().toPromise();
+        await firstValueFrom(this.loadCustomerProfile());
         return true;
       }
 
       return false;
     } catch (error: any) {
       console.error('Biometric authentication failed:', error);
+      if (error instanceof QuickSignInDisabledError) throw error;
       throw new Error(error.message || 'No se pudo verificar tu identidad');
     }
   }
@@ -537,44 +576,33 @@ export class CustomerAuthService implements OnDestroy {
   /**
    * Intenta refrescar los tokens usando el refreshToken
    */
-  private async refreshTokens(refreshToken: string): Promise<{ accessToken: string; refreshToken: string } | null> {
-    try {
-      const response = await this.http.post<{
-        accessToken: string;
-        refreshToken: string;
-      }>(
-        `${environment.apiUrl}${environment.endpoints.refreshToken}`,
-        { refreshToken }
-      ).toPromise();
+  private async refreshTokens(refreshToken: string): Promise<BiometricTokens | null> {
+    // El error sube para distinguir rechazo del servidor de fallo de red.
+    const response = await this.http.post<{
+      accessToken: string;
+      refreshToken: string;
+      sessionExpiresAtUtc?: string | null;
+    }>(
+      `${environment.apiUrl}${environment.endpoints.refreshToken}`,
+      { refreshToken }
+    ).toPromise();
 
-      if (response?.accessToken && response.refreshToken) {
-        return {
-          accessToken: response.accessToken,
-          refreshToken: response.refreshToken
-        };
-      }
-      return null;
-    } catch (error) {
-      console.error('Error in refreshTokens:', error);
-      return null;
+    if (response?.accessToken && response.refreshToken) {
+      return {
+        accessToken: response.accessToken,
+        refreshToken: response.refreshToken,
+        sessionExpiresAtUtc: response.sessionExpiresAtUtc ?? null
+      };
     }
+    return null;
   }
 
   /**
    * Actualiza las credenciales biométricas con nuevos tokens
    */
-  private async updateBiometricCredentials(username: string, accessToken: string, refreshToken: string): Promise<void> {
+  private async updateBiometricCredentials(username: string, tokens: BiometricTokens): Promise<void> {
     try {
-      const credentialsData = JSON.stringify({
-        accessToken,
-        refreshToken
-      });
-
-      await NativeBiometric.setCredentials({
-        username,
-        password: credentialsData,
-        server: environment.apiUrl
-      });
+      await this.biometricCopy.save(username, tokens);
       console.log('Biometric credentials updated with new tokens');
     } catch (error) {
       console.error('Error updating biometric credentials:', error);

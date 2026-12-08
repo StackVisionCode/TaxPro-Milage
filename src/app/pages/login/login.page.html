@@ -1,166 +1,238 @@
-<ion-content [fullscreen]="true">
+<ion-content [fullscreen]="true" class="login-content">
 
     <!-- ======== PANTALLA DE SELECCIÓN DE COMPANY ======== -->
     @if (showCompanySelection) {
-    <div class="login-container fade-in">
+    <div class="login login--offices">
 
-        <!-- Logo -->
-        <div>
-            <img src="../../../assets/logo/taxpro-millage.png" alt="TaxPro Suite" />
+        <!-- Lema decorativo (zona blanca) -->
+        <div class="login-hero" aria-hidden="true">
+            <span class="login-hero__tile">
+              @for (icon of heroIcons; track icon; let k = $index) {
+              <ion-icon [name]="icon" [class.is-on]="heroIconIndex === k"></ion-icon>
+              }
+            </span>
+            @for (word of heroItems; track $index; let i = $index) {
+            <span class="login-hero__word" [attr.data-pos]="heroPos(i)">{{ word }}</span>
+            }
         </div>
 
-        <div class="company-selection-card">
+        <div class="login-body">
 
             <!-- Header con botón de volver -->
-            <div class="company-header">
-                <div class="company-back-btn" (click)="backToLogin()">
-                    <ion-icon name="arrow-back-outline"></ion-icon>
-                </div>
-                <div>
-                    <p class="company-title">Selecciona tu oficina</p>
-                    <p class="company-subtitle">Elige la oficina con la que deseas iniciar sesión</p>
-                </div>
+            <div class="offices-top">
+                <button type="button" class="v2-glass-btn login-back" (click)="backToLogin()"
+                    aria-label="Volver al inicio de sesión">
+                    <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+                </button>
+                <img class="login-logo" src="assets/brand/taxoffix-reversed.svg" alt="Taxoffix" />
+            </div>
+
+            <div class="login-heading">
+                <h1 class="login-title">Selecciona tu oficina</h1>
+                <p class="login-subtitle">Elige la oficina con la que deseas iniciar sesión</p>
             </div>
 
             <!-- Error -->
             @if (errorMessage) {
-            <div class="error-banner">
-                <ion-icon name="alert-circle-outline"></ion-icon>
+            <div class="v2-banner login-banner" role="alert">
+                <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
                 <span>{{ errorMessage }}</span>
             </div>
+            @if (accessPortalAction) {
+            <div class="access-actions">
+                <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+            </div>
+            }
             }
 
             <!-- Lista de compañías -->
-            <div class="company-list">
+            <div class="office-list">
                 @for (office of availableOffices; track office.tenantId) {
-                <div class="company-card" (click)="selectOffice(office)" [class.disabled]="isLoading">
+                <button type="button" class="office-card" (click)="selectOffice(office)" [class.disabled]="isLoading"
+                    [disabled]="isLoading" [class.unavailable]="!isOfficeSelectable(office)"
+                    [attr.aria-disabled]="!isOfficeSelectable(office)">
 
-                    <!-- Logo o placeholder -->
-                    <div class="company-logo-wrapper">
-                        <div class="company-logo-placeholder">
-                            <span>{{ getCompanyInitials(office.name) }}</span>
-                        </div>
-                    </div>
+                    <!-- Iniciales -->
+                    <span class="v2-tile office-card__tile" aria-hidden="true">{{ getCompanyInitials(office.name) }}</span>
 
                     <!-- Info -->
-                    <div class="company-info">
-                        <p class="company-name">{{ office.name }}</p>
-                        <p class="company-location">
-                            <ion-icon name="location-outline"></ion-icon>
+                    <span class="office-card__info">
+                        <span class="office-card__name">{{ office.name }}</span>
+                        <span class="office-card__location">
+                            <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
                             {{ office.subdomain }}
-                        </p>
-                        @if (office.mfaRequired) {
-                        <p class="company-user">Requiere código de autenticación</p>
+                        </span>
+                        @if (office.mfaRequired && isOfficeSelectable(office)) {
+                        <span class="office-card__note">Requiere código de autenticación</span>
                         }
-                    </div>
+                        @if (officeStatusLabel(office); as status) {
+                        <span class="office-card__status">{{ status }}</span>
+                        }
+                    </span>
 
                     <!-- Loading indicator por card -->
                     @if (isLoading) {
-                    <ion-spinner name="crescent" class="company-spinner"></ion-spinner>
+                    <app-infinity-loader class="office-card__loader" [size]="32" />
+                    } @else {
+                    <ion-icon class="office-card__chevron" name="chevron-forward" aria-hidden="true"></ion-icon>
                     }
-                </div>
+                </button>
                 }
             </div>
 
+            <p class="version-text">v1.0.0</p>
         </div>
-
-        <p class="version-text">v1.0.0</p>
     </div>
     }
 
     <!-- ======== PANTALLA DE LOGIN ======== -->
     @else {
-    <div class="login-container">
+    <div class="login">
 
-        <!-- Logo de TaxPro Suite -->
-        <div>
-            <img src="../../../assets/logo/taxpro-millage.png" alt="TaxPro Suite" />
+        <!-- Lema decorativo (zona blanca) -->
+        <div class="login-hero" aria-hidden="true">
+            <span class="login-hero__tile">
+              @for (icon of heroIcons; track icon; let k = $index) {
+              <ion-icon [name]="icon" [class.is-on]="heroIconIndex === k"></ion-icon>
+              }
+            </span>
+            @for (word of heroItems; track $index; let i = $index) {
+            <span class="login-hero__word" [attr.data-pos]="heroPos(i)">{{ word }}</span>
+            }
         </div>
 
-        <!-- Tarjeta de Login -->
-        <div class="login-card fade-in">
+        <div class="login-body">
+
+            <!-- Logo de Taxoffix -->
+            <img class="login-logo" src="assets/brand/taxoffix-reversed.svg" alt="Taxoffix" />
 
             <!-- Título -->
-            <p class="login-subtitle">Inicia sesión para continuar</p>
+            <div class="login-heading">
+                <h1 class="login-title">Tus millas,<br />hechas deducción</h1>
+                <p class="login-subtitle">Inicia sesión en Taxoffix para continuar.</p>
+            </div>
+
+            <!-- Aviso de cierre de sesión -->
+            @if (noticeMessage) {
+            <div class="v2-banner login-banner login-notice" role="status">
+                <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                <span>{{ noticeMessage }}</span>
+            </div>
+            }
+            @if (endedAccess) {
+            <div class="access-actions">
+                <button type="button" (click)="exportEndedTrips()">{{ text('sync.export') }}</button>
+                @if (endedAccess.portal) {
+                <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+                }
+            </div>
+            }
 
             <!-- Formulario de Login -->
-            <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+            <form class="login-form" [class.is-busy]="isLoading" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
 
                 <!-- Campo Email -->
-                <ion-input class="taxpro-input" type="email" formControlName="email" placeholder="Correo electrónico"
-                    [clearInput]="true" autocomplete="email">
-                    <ion-icon slot="start" name="mail-outline"></ion-icon>
+                <ion-input class="login-field" type="email" formControlName="email" placeholder="Correo electrónico"
+                    aria-label="Correo electrónico" inputmode="email" [clearInput]="true" autocomplete="email">
+                    <ion-icon slot="start" name="mail-outline" aria-hidden="true"></ion-icon>
                 </ion-input>
 
                 <!-- Error de Email -->
                 @if (loginForm.get('email')?.touched && loginForm.get('email')?.errors) {
-                <p class="error-text">
-                    @if (loginForm.get('email')?.errors?.['required']) {
-                    El correo es requerido
-                    }
-                    @if (loginForm.get('email')?.errors?.['email']) {
-                    Ingresa un correo válido
-                    }
+                <p class="login-error" role="alert">
+                    <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                    <span>
+                        @if (loginForm.get('email')?.errors?.['required']) {
+                        El correo es requerido
+                        }
+                        @if (loginForm.get('email')?.errors?.['email']) {
+                        Ingresa un correo válido
+                        }
+                    </span>
                 </p>
                 }
 
                 <!-- Campo Contraseña -->
-                <ion-input class="taxpro-input" type="password" formControlName="password" placeholder="Contraseña"
-                    autocomplete="current-password">
-                    <ion-icon slot="start" name="lock-closed-outline"></ion-icon>
+                <ion-input class="login-field" type="password" formControlName="password" placeholder="Contraseña"
+                    aria-label="Contraseña" autocomplete="current-password">
+                    <ion-icon slot="start" name="lock-closed-outline" aria-hidden="true"></ion-icon>
                     <ion-input-password-toggle slot="end"></ion-input-password-toggle>
                 </ion-input>
 
                 <!-- Error de Contraseña -->
                 @if (loginForm.get('password')?.touched && loginForm.get('password')?.errors) {
-                <p class="error-text">
-                    @if (loginForm.get('password')?.errors?.['required']) {
-                    La contraseña es requerida
-                    }
-                    @if (loginForm.get('password')?.errors?.['minlength']) {
-                    Mínimo 6 caracteres
-                    }
+                <p class="login-error" role="alert">
+                    <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                    <span>
+                        @if (loginForm.get('password')?.errors?.['required']) {
+                        La contraseña es requerida
+                        }
+                        @if (loginForm.get('password')?.errors?.['minlength']) {
+                        Mínimo 6 caracteres
+                        }
+                    </span>
                 </p>
                 }
 
                 <!-- Error General -->
                 @if (errorMessage) {
-                <div class="error-banner">
-                    <ion-icon name="alert-circle-outline"></ion-icon>
+                <div class="v2-banner login-banner" role="alert">
+                    <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
                     <span>{{ errorMessage }}</span>
                 </div>
+                @if (accessPortalAction) {
+                <div class="access-actions">
+                    <button type="button" (click)="openClientPortal()">{{ text('access.openPortal') }}</button>
+                </div>
+                }
                 }
 
                 <!-- Botón de Login -->
-                <ion-button expand="block" type="submit" class="btn-taxpro" [disabled]="isLoading || loginForm.invalid">
+                <button type="submit" class="v2-btn login-submit" [class.is-loading]="isLoading"
+                    [disabled]="isLoading || loginForm.invalid">
                     @if (isLoading) {
-                    <ion-spinner name="crescent"></ion-spinner>
+                    <app-infinity-loader [size]="32" />
+                    <span>Iniciando sesión…</span>
                     } @else {
-                    <ion-icon slot="start" name="log-in-outline"></ion-icon>
-                    Iniciar Sesión
+                    <ion-icon name="log-in-outline" aria-hidden="true"></ion-icon>
+                    <span>Iniciar sesión</span>
                     }
-                </ion-button>
+                </button>
 
             </form>
 
-            <!-- Separador -->
-            @if (biometryAvailable) {
-            <div class="separator">
-                <span>o</span>
-            </div>
+            <!-- Olvidé mi contraseña: abre el portal web de la oficina -->
+            <button type="button" class="forgot-link" (click)="openForgotPassword()">¿Olvidaste tu contraseña?</button>
+            <p class="forgot-hint">{{ forgotPasswordHint }}</p>
 
             <!-- Botón de Biometría -->
-            <div class="biometric-btn" (click)="loginWithBiometrics()">
-                <ion-icon name="finger-print"></ion-icon>
-                <span>{{ biometryType === 'faceId' ? 'Usar Face ID' : 'Usar huella digital' }}</span>
-            </div>
+            @if (showBiometricButton) {
+            <button type="button" class="v2-btn login-biometric" (click)="loginWithBiometrics()" [disabled]="isLoading">
+                @if (biometricKind === 'faceId') {
+                <!-- Símbolo de Face ID -->
+                <svg class="login-biometric__glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 8V6a3 3 0 0 1 3-3h2" />
+                    <path d="M16 3h2a3 3 0 0 1 3 3v2" />
+                    <path d="M21 16v2a3 3 0 0 1-3 3h-2" />
+                    <path d="M8 21H6a3 3 0 0 1-3-3v-2" />
+                    <path d="M8.5 9v1.5" />
+                    <path d="M15.5 9v1.5" />
+                    <path d="M12 9v3.6c0 .5-.4.9-.9.9" />
+                    <path d="M8.8 15.6c.9.8 2 1.2 3.2 1.2s2.3-.4 3.2-1.2" />
+                </svg>
+                } @else {
+                <ion-icon class="login-biometric__glyph" name="finger-print" aria-hidden="true"></ion-icon>
+                }
+                <span>{{ biometricKind === 'faceId' ? 'Usar Face ID' : 'Usar huella digital' }}</span>
+            </button>
+            @if(!biometricEnabled){<p class="biometric-hint">Actívala después de iniciar sesión por primera vez.</p>}
             }
 
+            <!-- Versión de la app -->
+            <p class="version-text">v1.0.0</p>
+
         </div>
-
-        <!-- Versión de la app -->
-        <p class="version-text">v1.0.0</p>
-
     </div>
     }
 

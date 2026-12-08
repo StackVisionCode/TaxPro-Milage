@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Página de Configuración
+ * TaxOffix - Página de Configuración
  * ==========================================
  * Diseño simple estilo lista con secciones
  * Incluye personalización y soporte funcionales
@@ -8,18 +8,16 @@
 import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonContent,
-  IonList,
-  IonItem,
-  IonLabel,
   IonIcon,
   AlertController,
   ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  arrowBackOutline,
   personOutline,
   walletOutline,
   colorPaletteOutline,
@@ -41,7 +39,9 @@ import {
   documentTextOutline,
 } from 'ionicons/icons';
 import { Preferences } from '@capacitor/preferences';
+import { setAppLanguage } from '../../i18n/app-messages';
 import { Browser } from '@capacitor/browser';
+import { noticeText, resolveLang } from '../notification-settings/notification-settings.texts';
 
 interface SettingsItem {
   icon: string;
@@ -61,10 +61,8 @@ interface SettingsSection {
   standalone: true,
   imports: [
     FormsModule,
+    RouterLink,
     IonContent,
-    IonList,
-    IonItem,
-    IonLabel,
     IonIcon,
   ],
   templateUrl: './settings.page.html',
@@ -84,6 +82,11 @@ export class SettingsPage implements OnInit {
           action: 'customization',
         },
         { icon: 'link-outline', label: 'Enlaces', action: 'links' },
+        {
+          icon: 'notifications-outline',
+          label: noticeText('menuItem', 'es'),
+          action: 'notifications',
+        },
       ],
     },
     {
@@ -93,11 +96,6 @@ export class SettingsPage implements OnInit {
           icon: 'people-outline',
           label: 'Cambiar Cuenta',
           action: 'switch-account',
-        },
-        {
-          icon: 'trash-outline',
-          label: 'Eliminar Cuenta',
-          action: 'delete-account',
         },
       ],
     },
@@ -131,10 +129,10 @@ export class SettingsPage implements OnInit {
   fontSize = 'medium';
 
   // Información de soporte
-  supportEmail = 'soporte@taxprosuite.com';
+  supportEmail = 'soporte@taxoffix.io';
   supportPhone = '+1 (555) 123-4567';
   supportWhatsApp = '+15551234567';
-  faqUrl = 'https://taxprosuite.com/faq';
+  faqUrl = 'https://taxoffix.io/faq';
 
   private router = inject(Router);
   private alertController = inject(AlertController);
@@ -142,6 +140,7 @@ export class SettingsPage implements OnInit {
 
   constructor() {
     addIcons({
+      arrowBackOutline,
       personOutline,
       walletOutline,
       colorPaletteOutline,
@@ -180,6 +179,7 @@ export class SettingsPage implements OnInit {
 
       const language = await Preferences.get({ key: 'language' });
       this.language = language.value || 'es';
+      this.setNotificationsLabel(resolveLang(this.language));
 
       const fontSize = await Preferences.get({ key: 'fontSize' });
       this.fontSize = fontSize.value || 'medium';
@@ -189,6 +189,12 @@ export class SettingsPage implements OnInit {
     } catch (error) {
       console.error('Error loading settings:', error);
     }
+  }
+
+  /** Rótulo del acceso a Notificaciones en el idioma de la app. */
+  private setNotificationsLabel(lang: 'en' | 'es') {
+    const item = this.sections[0].items.find((i) => i.action === 'notifications');
+    if (item) item.label = noticeText('menuItem', lang);
   }
 
   async onItemClick(action: string) {
@@ -204,6 +210,9 @@ export class SettingsPage implements OnInit {
         break;
       case 'links':
         this.showLinksSettings();
+        break;
+      case 'notifications':
+        this.router.navigate(['/tabs/notification-settings']);
         break;
       case 'switch-account':
         this.showSwitchAccountAlert();
@@ -319,6 +328,8 @@ export class SettingsPage implements OnInit {
                 key: 'language',
                 value: selectedLanguage,
               });
+              setAppLanguage(selectedLanguage);
+              this.setNotificationsLabel(resolveLang(selectedLanguage));
             }
             // Mostrar opciones de tamaño de fuente
             setTimeout(() => this.showFontSizeOptions(), 300);
@@ -436,7 +447,7 @@ export class SettingsPage implements OnInit {
   }
 
   private async sendEmail() {
-    const subject = encodeURIComponent('Soporte TaxPro Mileage');
+    const subject = encodeURIComponent('Soporte TaxOffix');
     const body = encodeURIComponent(
       'Hola, necesito ayuda con...\n\n[Describe tu problema aquí]'
     );
@@ -449,7 +460,7 @@ export class SettingsPage implements OnInit {
 
   private async openWhatsApp() {
     const message = encodeURIComponent(
-      'Hola, necesito ayuda con TaxPro Mileage'
+      'Hola, necesito ayuda con TaxOffix'
     );
     try {
       await Browser.open({
@@ -481,8 +492,8 @@ export class SettingsPage implements OnInit {
   // ===========================================
 
   private async showFinancialSettings() {
-    const alert=await this.alertController.create({header:'Tarifas de kilometraje',
-      message:'Las tarifas las configura tu oficina. Cada recorrido conserva la tarifa vigente al completarlo. Puedes consultar la configuracion en tu perfil.',buttons:['Entendido']});
+    const alert=await this.alertController.create({header:'Tasas de millaje del IRS',
+      message:'La deducción se estima con la tasa oficial del IRS vigente en la fecha de cada viaje. Tu preparador confirma el importe final en tu declaración.',buttons:['Entendido']});
     await alert.present();
   }
 
@@ -495,9 +506,9 @@ export class SettingsPage implements OnInit {
           text: 'Sitio Web',
           handler: async () => {
             try {
-              await Browser.open({ url: 'https://taxprosuite.com' });
+              await Browser.open({ url: 'https://taxoffix.io' });
             } catch {
-              window.open('https://taxprosuite.com', '_blank');
+              window.open('https://taxoffix.io', '_blank');
             }
           },
         },
@@ -505,9 +516,9 @@ export class SettingsPage implements OnInit {
           text: 'Términos de Servicio',
           handler: async () => {
             try {
-              await Browser.open({ url: 'https://taxprosuite.com/terms' });
+              await Browser.open({ url: 'https://taxoffix.io/terms' });
             } catch {
-              window.open('https://taxprosuite.com/terms', '_blank');
+              window.open('https://taxoffix.io/terms', '_blank');
             }
           },
         },
@@ -515,9 +526,9 @@ export class SettingsPage implements OnInit {
           text: 'Política de Privacidad',
           handler: async () => {
             try {
-              await Browser.open({ url: 'https://taxprosuite.com/privacy' });
+              await Browser.open({ url: 'https://taxoffix.io/privacy' });
             } catch {
-              window.open('https://taxprosuite.com/privacy', '_blank');
+              window.open('https://taxoffix.io/privacy', '_blank');
             }
           },
         },

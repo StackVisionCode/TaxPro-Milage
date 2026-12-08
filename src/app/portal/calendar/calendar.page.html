@@ -1,0 +1,333 @@
+<ion-content class="v2-content" [fullscreen]="true">
+  <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
+    <ion-refresher-content />
+  </ion-refresher>
+
+  @if (toast(); as message) {
+  <div class="cal-toast" slot="fixed" role="status" aria-live="polite">{{ message }}</div>
+  }
+
+  <main class="v2-page cal-page">
+    <div class="portal-top">
+      <ion-back-button class="portal-back" defaultHref="/tabs/more" text="" icon="arrow-back" aria-label="Volver" />
+      @if (!unavailable()) {
+      <div class="cal-segment" role="group" aria-label="Vista del calendario">
+        @for (option of views; track option.value) {
+        <button
+          type="button"
+          class="cal-segment__btn"
+          [class.is-active]="view() === option.value"
+          [attr.aria-pressed]="view() === option.value"
+          (click)="setView(option.value)"
+        >
+          {{ option.title }}
+        </button>
+        }
+      </div>
+      }
+    </div>
+
+    <header class="v2-header">
+      <div class="v2-header__text">
+        <h1 class="v2-title">Calendario</h1>
+        <p class="v2-subtitle">{{ subtitle() }}</p>
+      </div>
+    </header>
+
+    @if (unavailable(); as reason) {
+    <div class="v2-empty">
+      <ion-icon name="calendar-outline" aria-hidden="true" />
+      <h3>Calendario no disponible</h3>
+      <p>{{ unavailableMessage(reason) }}</p>
+      <button type="button" class="v2-btn v2-btn--sm cal-empty-action" (click)="writeToOffice()">Escribe a tu oficina</button>
+    </div>
+    } @else {
+    <!-- Búsqueda (vista Agenda) -->
+    @if (view() === 'agenda') {
+    <div class="cal-stack">
+      <label class="v2-search">
+        <ion-icon name="search-outline" aria-hidden="true" />
+        <input
+          type="search"
+          enterkeyhint="search"
+          placeholder="Buscar en tus citas"
+          aria-label="Buscar en tus citas"
+          [maxLength]="maxSearch"
+          [value]="query()"
+          (input)="onQuery($any($event.target).value)"
+        />
+        @if (query()) {
+        <button type="button" class="cal-clear" aria-label="Borrar búsqueda" (click)="onQuery('')">
+          <ion-icon name="close-circle" aria-hidden="true" />
+        </button>
+        }
+      </label>
+      <div class="v2-chips cal-bleed">
+        @for (option of statuses; track option.value) {
+        <button
+          type="button"
+          class="v2-chip"
+          [class.is-active]="status() === option.value"
+          [attr.aria-pressed]="status() === option.value"
+          (click)="toggleStatus(option.value)"
+        >
+          {{ option.title }}
+        </button>
+        }
+      </div>
+    </div>
+    }
+
+    @if (searching()) {
+    <!-- Resultados de la búsqueda -->
+    @if (searchPhase() === 'error') {
+    <div class="cal-stack">
+      <div class="v2-banner" role="alert">
+        <ion-icon name="alert-circle-outline" aria-hidden="true" /><span>{{ searchError() }}</span>
+      </div>
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm cal-retry" (click)="runSearch()">
+        <ion-icon name="refresh-outline" aria-hidden="true" />Reintentar
+      </button>
+    </div>
+    } @else if (searchPhase() === 'loading' && !results()) {
+    <div class="cal-stack" role="status" aria-label="Buscando">
+      @for (i of [0, 1, 2]; track i) {
+      <div class="v2-skeleton"></div>
+      }
+    </div>
+    } @else if (resultGroups().length > 0) {
+    <div class="cal-results" [class.is-stale]="searchPhase() === 'loading'">
+      @for (group of resultGroups(); track group.title) {
+      <section class="v2-section">
+        <h2 class="v2-section-title">{{ group.title }}</h2>
+        <div class="v2-list-card">
+          @for (row of group.rows; track row.item.id + row.item.startUtc) {
+          <button type="button" class="v2-row cal-result" [disabled]="openingResult() !== null" (click)="openById(row.item.id)">
+            <span class="cal-result__dot" [style.background]="row.color" aria-hidden="true"></span>
+            <span class="v2-row__body">
+              <span class="cal-result__head">
+                <strong class="v2-row__title" [class.is-cancelled]="row.cancelled">{{ row.item.title }}</strong>
+                @if (row.pending) {
+                <span class="v2-badge butter">Pendiente</span>
+                } @if (row.cancelled) {
+                <span class="v2-badge rose">Cancelada</span>
+                }
+              </span>
+              <span class="cal-result__when">{{ row.when }}</span>
+              @if (row.details) {
+              <span class="v2-row__meta cal-result__meta">{{ row.details }}</span>
+              }
+            </span>
+            @if (openingResult() === row.item.id) {
+            <app-infinity-loader [size]="28" />
+            } @else {
+            <ion-icon class="v2-row__chevron" name="chevron-forward-outline" aria-hidden="true" />
+            }
+          </button>
+          }
+        </div>
+      </section>
+      } @if (results()?.hasMore) {
+      <p class="cal-hint">Hay más resultados. Escribe algo más preciso para afinarlos.</p>
+      }
+    </div>
+    } @else {
+    <div class="v2-empty">
+      <ion-icon name="search-outline" aria-hidden="true" />
+      <h3>{{ noResultsTitle() }}</h3>
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm cal-empty-action" (click)="clearSearch()">Limpiar</button>
+    </div>
+    } } @else {
+    <!-- Rango: "16 – 22 nov, 2026" con Hoy y anterior / siguiente -->
+    <div class="cal-nav">
+      <span class="cal-nav__label" aria-live="polite">{{ rangeText() }}</span>
+      @if (showToday()) {
+      <button type="button" class="v2-glass-btn v2-glass-btn--text" (click)="goToday()">Hoy</button>
+      }
+      <button type="button" class="v2-glass-btn" [attr.aria-label]="periodName() + ' anterior'" (click)="move(-1)">
+        <ion-icon name="chevron-back-outline" aria-hidden="true" />
+      </button>
+      <button type="button" class="v2-glass-btn" [attr.aria-label]="periodName() + ' siguiente'" (click)="move(1)">
+        <ion-icon name="chevron-forward-outline" aria-hidden="true" />
+      </button>
+    </div>
+
+    @switch (phase()) { @case ('loading') {
+    <div class="cal-stack" role="status" aria-label="Cargando tu calendario">
+      @if (view() === 'week') {
+      <div class="cal-skeleton-row">
+        @for (i of [0, 1, 2, 3, 4, 5, 6]; track i) {
+        <div class="v2-skeleton"></div>
+        }
+      </div>
+      } @for (i of [0, 1, 2]; track i) {
+      <div class="v2-skeleton" style="min-height: 76px"></div>
+      }
+    </div>
+    } @case ('error') {
+    <div class="cal-stack">
+      <div class="v2-banner" role="alert">
+        <ion-icon name="alert-circle-outline" aria-hidden="true" /><span>{{ loadError() }}</span>
+      </div>
+      <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm cal-retry" (click)="retry()">
+        <ion-icon name="refresh-outline" aria-hidden="true" />Reintentar
+      </button>
+    </div>
+    } @default { @switch (view()) { @case ('week') {
+    <!-- Semana -->
+    <div class="cal-week">
+      @for (day of days(); track day) {
+      <button
+        type="button"
+        class="cal-day"
+        [class.is-active]="day === weekDay()"
+        [class.is-today]="day === today()"
+        [attr.aria-pressed]="day === weekDay()"
+        [attr.aria-label]="dayAria(day)"
+        (click)="selectedDay.set(day)"
+      >
+        <span class="cal-day__dow">{{ weekdayShort(day) }}</span>
+        <span class="cal-day__num">{{ dayNumber(day) }}</span>
+        <span class="cal-day__mark">
+          @if (countOn(day) > 1) {
+          <span class="cal-day__count">{{ countOn(day) }}</span>
+          } @else if (countOn(day) === 1) {
+          <span class="cal-day__dot"></span>
+          }
+        </span>
+      </button>
+      }
+    </div>
+    @if (weekDay(); as day) {
+    <section class="v2-section">
+      <h2 class="v2-section-title">{{ day === today() ? 'Hoy · ' + weekdayAndNumber(day) : weekdayAndNumber(day) }}</h2>
+      <ng-container *ngTemplateOutlet="dayList; context: { $implicit: entriesOn(day) }" />
+    </section>
+    } } @case ('month') {
+    <!-- Mes -->
+    <div class="cal-month">
+      <div class="cal-month__head" aria-hidden="true">
+        @for (day of days().slice(0, 7); track day) {
+        <span>{{ weekdayShort(day) }}</span>
+        }
+      </div>
+      <div class="cal-month__grid">
+        @for (day of days(); track day) {
+        <button
+          type="button"
+          class="cal-cell"
+          [class.is-out]="!inMonth(day)"
+          [class.is-today]="day === today()"
+          [class.is-active]="day === selectedDay()"
+          [attr.aria-pressed]="day === selectedDay()"
+          [attr.aria-label]="dayAria(day)"
+          (click)="toggleDay(day)"
+        >
+          <span class="cal-cell__num">{{ dayNumber(day) }}</span>
+          @for (row of entriesOn(day).slice(0, 2); track row.entry.key) {
+          <span class="cal-cell__entry" [class]="'cal-cell__entry ' + row.monthTone" [class.is-cancelled]="row.entry.cancelled">{{
+            row.entry.title
+          }}</span>
+          } @if (countOn(day) > 2) {
+          <span class="cal-cell__more">+{{ countOn(day) - 2 }} más</span>
+          }
+        </button>
+        }
+      </div>
+    </div>
+    @if (selectedDay(); as day) {
+    <section class="v2-section">
+      <h2 class="v2-section-title">{{ day === today() ? 'Hoy' : dayWithMonth(day) }}</h2>
+      <ng-container *ngTemplateOutlet="dayList; context: { $implicit: entriesOn(day) }" />
+    </section>
+    } } @default {
+    <!-- Agenda -->
+    @if (agendaDays().length === 0) {
+    <div class="v2-empty">
+      <ion-icon name="calendar-outline" aria-hidden="true" />
+      <h3>Nada programado</h3>
+      <p>No hay citas, reuniones ni vencimientos en estos 30 días.</p>
+      @if (calendar.internalBooking()) {
+      <button type="button" class="v2-btn v2-btn--sm cal-empty-action" (click)="book()">Reservar una cita</button>
+      }
+    </div>
+    } @else { @for (day of agendaDays(); track day) {
+    <section class="v2-section">
+      <h2 class="v2-section-title" [class.cal-today-title]="day === today()">{{ day === today() ? 'Hoy' : dayWithMonth(day) }}</h2>
+      <ng-container *ngTemplateOutlet="dayList; context: { $implicit: entriesOn(day) }" />
+    </section>
+    } } } } } } }
+
+    <!-- Pie: zona y reserva -->
+    <div class="cal-foot">
+      <p class="cal-zone"><ion-icon name="earth-outline" aria-hidden="true" />{{ format().zoneLegend }}</p>
+      @if (calendar.internalBooking()) {
+      <button type="button" class="v2-btn" (click)="book()"><ion-icon name="add-circle-outline" aria-hidden="true" />Reservar una cita</button>
+      } @else if (calendar.externalBookingUrl(); as url) {
+      <button type="button" class="v2-btn v2-btn--ghost" aria-description="Abre la página de reservas de tu oficina" (click)="openExternal(url)">
+        <ion-icon name="open-outline" aria-hidden="true" />Reservar una cita
+      </button>
+      } @else if (calendar.bookingNotOpen()) {
+      <div class="cal-not-open">
+        <ion-icon name="information-circle-outline" aria-hidden="true" />
+        <span>La reserva en línea aún no está abierta para ti.</span>
+        <button type="button" (click)="writeToOffice()">Escribe a tu oficina</button>
+      </div>
+      }
+    </div>
+    }
+  </main>
+
+  <!-- Lista de un día -->
+  <ng-template #dayList let-rows>
+    @if (rows.length === 0) {
+    <p class="cal-nothing">Nada programado para este día.</p>
+    } @else {
+    <div class="cal-stack">
+      @for (row of rows; track row.entry.key) {
+      <div class="cal-entry" [class]="'cal-entry ' + row.tone" [class.is-cancelled]="row.entry.cancelled">
+        <button type="button" class="cal-entry__main" [attr.aria-label]="row.aria" (click)="tap(row.entry)">
+          <span class="cal-entry__time">
+            <span class="cal-entry__clock">{{ row.timeMain }}@if (row.timeSuffix) {<small> {{ row.timeSuffix }}</small>}</span>
+            @if (row.timeNote) {
+            <span class="cal-entry__note">{{ row.timeNote }}</span>
+            }
+          </span>
+          <span class="cal-entry__body">
+            <strong class="cal-entry__title">{{ row.entry.title }}</strong>
+            <span class="cal-entry__sub">{{ row.subtitle }}</span>
+          </span>
+        </button>
+        @if (row.joinId) {
+        <button type="button" class="cal-entry__join" [attr.aria-label]="'Unirse a ' + row.entry.title" (click)="joinMeeting(row.joinId)">
+          Unirse
+        </button>
+        }
+      </div>
+      }
+    </div>
+    }
+  </ng-template>
+
+  <!-- Detalle de la cita -->
+  <ion-modal
+    class="cal-sheet"
+    [isOpen]="detailOpen()"
+    [canDismiss]="!detailBusy()"
+    [initialBreakpoint]="1"
+    [breakpoints]="[0, 1]"
+    (didDismiss)="onDetailDismissed()"
+  >
+    <ng-template>
+      @if (detail(); as appointment) {
+      <app-appointment-detail
+        [appointment]="appointment"
+        (changed)="onChanged($event)"
+        (join)="joinFromDetail($event)"
+        (closed)="detailOpen.set(false)"
+        (busyChange)="detailBusy.set($event)"
+      />
+      }
+    </ng-template>
+  </ion-modal>
+</ion-content>

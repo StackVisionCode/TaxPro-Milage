@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Configuración de Entorno (Producción)
+ * TaxOffix - Configuración de Entorno (Producción)
  * =======================================================
  * Este archivo contiene las configuraciones específicas
  * para el entorno de producción.
@@ -14,11 +14,13 @@ export const environment = {
 
   apiUrl: 'https://api.taxoffix.io',
 
+  // Necesita android/app/google-services.json; sin ese archivo la app de Android no compila.
+  communication: { androidPushConfigured: true },
   endpoints: {
     login: '/auth/mobile/login',
     logout: '/auth/logout',
     refreshToken: '/auth/mobile/refresh',
-    takeoverSession: '/auth/session/takeover',
+    takeoverSession: '/auth/mobile/session/takeover',
     userProfile: '/auth/me',
     myCustomerContact: '/customers/me/contact',
     myCustomerAvatar: '/customers/me/avatar',
@@ -100,11 +102,9 @@ export const environment = {
   // ===========================================
 
   app: {
-    name: 'TaxPro Mileage',
+    name: 'TaxOffix',
     version: '1.0.0',
     currency: 'USD',
-    // TARIFA ACTUALIZADA: $0.70 por milla
-    mileageRate: 0.7,
     distanceUnit: 'miles',
   },
 

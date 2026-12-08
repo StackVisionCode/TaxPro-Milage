@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.taxprosuite.mileage',
-  appName: 'taxpro-mileage',
+  appId: 'com.taxoffix.mileage',
+  appName: 'Taxoffix Client',
   webDir: 'www',
 
   // Configuración de plugins
@@ -29,7 +29,7 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 2000,
       launchAutoHide: true,
-      backgroundColor: '#1a365d',
+      backgroundColor: '#ffffff',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
@@ -39,8 +39,9 @@ const config: CapacitorConfig = {
 
     // Configuración de la barra de estado
     StatusBar: {
-      style: 'DARK',
-      backgroundColor: '#1a365d'
+      // Texto oscuro sobre el cielo claro del diseño v2
+      style: 'LIGHT',
+      backgroundColor: '#b9d6ee'
     },
 
     // Configuración de teclado
@@ -56,8 +57,8 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
     // Captura de logs
     loggingBehavior: 'debug',
-    // Color de la barra de navegación
-    backgroundColor: '#1a365d'
+    // Fondo de la vista web (gris claro del diseño v2)
+    backgroundColor: '#f4f5f7'
   },
 
   // Configuración específica para iOS

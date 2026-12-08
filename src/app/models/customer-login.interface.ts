@@ -1,14 +1,22 @@
+import { IApplicationAccess } from '../services/application-access';
+
 export interface ICustomerLogin {
   email: string;
   password: string;
   tenantId?: string;
 }
 
+export type OfficeAvailability = 'Available' | 'Grace' | 'ApplicationNotIncluded' | 'OfficePaused';
+
 export interface ICustomerTenantOption {
   tenantId: string;
   name: string;
   subdomain: string;
   mfaRequired: boolean;
+  // Ausente en un backend anterior: se trata como disponible.
+  availability?: OfficeAvailability;
+  alternativeApplication?: string | null;
+  graceEndsAtUtc?: string | null;
 }
 
 export interface ICustomerTenantLoginRequest {
@@ -30,6 +38,11 @@ export interface ICustomerLoginResponse {
   takeoverTicket?: string;
   takeoverTicketExpiresInSeconds?: number;
   deviceToken?: string;
+  // Cambio obligatorio: los tokens son restringidos y la app no abre sesión.
+  passwordChangeRequired?: boolean;
+  portalUrl?: string | null;
+  // Fin absoluto de la sesión móvil (90 días).
+  sessionExpiresAtUtc?: string | null;
 }
 
 export interface IAuthTokens {
@@ -37,10 +50,12 @@ export interface IAuthTokens {
   refreshToken: string;
   expiresInSeconds: number;
   deviceToken?: string;
+  sessionExpiresAtUtc?: string | null;
 }
 
 export interface ITakeoverResponse {
   takeoverRequired: boolean;
+  mfaSetupRequired?: boolean;
   tokens?: IAuthTokens;
 }
 
@@ -78,6 +93,8 @@ export interface IMeResponse {
   permissions: string[];
   timeZoneId: string;
   phoneNumber?: string | null;
+  language?: string | null;
+  applicationAccess?: IApplicationAccess | null;
 }
 
 export interface IMyCustomerContactResponse {

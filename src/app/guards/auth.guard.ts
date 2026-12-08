@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Guard de Autenticación
+ * TaxOffix - Guard de Autenticación
  * ========================================
  * Este guard protege las rutas que requieren autenticación.
  * Si el usuario no está autenticado, redirige al login.
@@ -10,8 +10,14 @@
 
 import { inject } from '@angular/core';
 import { Router, CanActivateFn } from '@angular/router';
+import { firstValueFrom, timeout } from 'rxjs';
 
+import { CustomerSessionRefreshService } from '../services/customer-session-refresh.service';
 import { CustomerTokenService } from '../services/customer-token.service';
+import { isTransientRefreshFailure } from '../services/session-end';
+import { SessionEndService } from '../services/session-end.service';
+
+const RENEW_TIMEOUT_MS = 8000;
 
 /**
  * Verifica si el token JWT está vigente
@@ -25,40 +31,37 @@ function isTokenValid(tokenService: CustomerTokenService): boolean {
   return decoded.exp > currentTime;
 }
 
+/** El token de acceso dura minutos; la sesión sigue mientras se pueda renovar. */
+function canRenew(tokenService: CustomerTokenService): boolean {
+  return !!tokenService.refreshToken && !!tokenService.decodeToken();
+}
+
 /**
- * Guard funcional de autenticación
- * Verifica si el usuario está autenticado antes de permitir
- * el acceso a una ruta protegida
+ * Protege rutas que requieren sesión. Con el token de acceso vencido renueva la sesión; sin conexión abre igual,
+ * para poder registrar un recorrido. Solo va al login si no hay sesión o el servidor la cerró.
  */
-export const authGuard: CanActivateFn = (route, state) => {
+export const authGuard: CanActivateFn = async (route, state) => {
   const tokenService = inject(CustomerTokenService);
-  const router = inject(Router);
+  const refreshService = inject(CustomerSessionRefreshService);
+  const sessionEnd = inject(SessionEndService);
+  const login = inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 
-  const isAuthenticated = isTokenValid(tokenService);
-
-  if (isAuthenticated) {
+  if (isTokenValid(tokenService)) return true;
+  if (!canRenew(tokenService)) return login;
+  try {
+    await firstValueFrom(refreshService.refreshAccessToken().pipe(timeout(RENEW_TIMEOUT_MS)));
     return true;
-  } else {
-    const returnUrl = state.url;
-    return router.createUrlTree(['/login'], {
-      queryParams: { returnUrl }
-    });
+  } catch (error) {
+    sessionEnd.handleRefreshFailure(error);
+    return isTransientRefreshFailure(error) ? true : login;
   }
 };
 
 /**
- * Guard inverso - redirige a dashboard si ya está autenticado
- * Útil para la página de login
+ * Protege el login: con una sesión abierta va al dashboard.
  */
-export const noAuthGuard: CanActivateFn = (route, state) => {
+export const noAuthGuard: CanActivateFn = async () => {
   const tokenService = inject(CustomerTokenService);
-  const router = inject(Router);
-
-  const isAuthenticated = isTokenValid(tokenService);
-
-  if (!isAuthenticated) {
-    return true;
-  } else {
-    return router.createUrlTree(['/tabs/dashboard']);
-  }
+  const dashboard = inject(Router).createUrlTree(['/tabs/dashboard']);
+  return isTokenValid(tokenService) || canRenew(tokenService) ? dashboard : true;
 };

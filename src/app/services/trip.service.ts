@@ -11,7 +11,6 @@ import {
   UserStatistics,
   DailyMileage,
   TripProfileData,
-  IIRSConfiguration,
   TripPurpose,
 } from '../models/interfaces';
 import {
@@ -158,9 +157,9 @@ export class TripService {
       return true;
     });
   }
-  async finishTracking(state: TrackingState): Promise<Trip> {
+  async finishTracking(state: TrackingState, endedAt = Date.now()): Promise<Trip> {
     const scope = this.sync.scope();
-    await this.sync.record(structuredClone(state), 'complete');
+    await this.sync.record(structuredClone(state), 'complete', endedAt);
     if (this.sync.scope() !== scope) throw new Error('La cuenta cambio durante el guardado.');
     const dto = await this.sync.latest(state.tripId!);
     // A previous InProgress acknowledgement cannot be shown as a confirmed completion.
@@ -172,7 +171,7 @@ export class TripService {
             clientTripId: state.tripId,
             vehicleId: state.vehicleId,
             startTime: new Date(state.startTime!).toISOString(),
-            endTime: new Date().toISOString(),
+            endTime: new Date(endedAt).toISOString(),
             status: 'Completed',
             purpose: state.purpose ?? 'business',
             route: state.routePoints,
@@ -196,22 +195,6 @@ export class TripService {
       { params: { purpose } }
     );
   }
-  getIRSConfiguration(_payload?: TripProfileData): Observable<IIRSConfiguration> {
-    return this.getMileageConfiguration().pipe(
-      map((c) => ({
-        id: c.rateId ?? '',
-        companyId: '',
-        customerId: null,
-        taxUserId: '',
-        name: 'Tarifa de la oficina',
-        currency: c.currency,
-        mileageRate: c.mileageRate,
-        distanceUnit: c.distanceUnit,
-        isActive: c.isConfigured,
-        isAll: true,
-      }))
-    );
-  }
   getStatistics(): Observable<UserStatistics> {
     return defer(() => {
       const scope = this.sync.scope();
@@ -222,11 +205,9 @@ export class TripService {
         .pipe(
           map((dto) => ({
             ...dto,
-            totalDeductionAmount:
-              dto.tripsWithoutRate === 0 &&
-              dto.estimatedAmounts.every((x) => x.currency === environment.app.currency)
-                ? dto.estimatedAmounts.reduce((n, x) => n + x.amount, 0)
-                : null,
+            totalDeductionAmount: dto.estimatedAmounts
+              .filter((x) => x.currency === environment.app.currency)
+              .reduce((n, x) => n + x.amount, 0),
             averageTripsPerWeek: 0,
             milesByPurpose: Object.assign(
               { business: 0, medical: 0, moving: 0, personal: 0, charity: 0 },
@@ -253,22 +234,9 @@ export class TripService {
     if (this.statisticsSubject.value) return this.statisticsSubject.value;
     return firstValueFrom(this.getStatistics());
   }
-  async monthlyEstimate(): Promise<number | null> {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const trips = await firstValueFrom(
-      this.getTrips({
-        startDate: start.toISOString(),
-        endDate: now.toISOString(),
-        status: 'Completed',
-      })
-    );
-    if (trips.some((t) => t.estimatedAmount == null || t.currency !== environment.app.currency))
-      return null;
-    return trips.reduce((n, t) => n + (t.estimatedAmount ?? 0), 0);
-  }
   getRecentTrips(): Trip[] {
-    return this.tripsCache.value.slice(0, 10);
+    // Sin los recorridos de 0.00 mi (arranques sin movimiento)
+    return this.tripsCache.value.filter((trip) => (trip.distanceMiles ?? 0) >= 0.005).slice(0, 10);
   }
   getCurrentStatistics(): UserStatistics | null {
     return this.statisticsSubject.value;

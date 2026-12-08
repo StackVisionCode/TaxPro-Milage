@@ -1,235 +1,225 @@
-<!-- ============================================================
-     HEADER
-     ============================================================ -->
-<ion-header>
-    <ion-toolbar color="primary">
-        <ion-title>
-            <ion-icon name="calendar-outline" class="header-icon"></ion-icon>
-            Historial
-        </ion-title>
-        <ion-buttons slot="end">
-            <ion-button (click)="toggleFilters()">
-                <ion-icon name="filter-outline" slot="icon-only"></ion-icon>
-            </ion-button>
-        </ion-buttons>
-    </ion-toolbar>
-
-    <!-- Barra de búsqueda -->
-    <ion-toolbar color="primary">
-        <ion-searchbar [(ngModel)]="searchQuery" placeholder="Buscar viajes..." [debounce]="300"
-            (ionInput)="onSearchChange()" animated>
-        </ion-searchbar>
-    </ion-toolbar>
-</ion-header>
-
-<ion-content class="history-content">
+<ion-content class="v2-content" [fullscreen]="true">
     <!-- Pull to refresh -->
     <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
         <ion-refresher-content pullingIcon="chevron-down-circle-outline">
         </ion-refresher-content>
     </ion-refresher>
 
+    <div class="v2-page v2-page--tabs">
 
-    <!-- ============================================================
-       PANEL DE FILTROS (Colapsable)
-       ============================================================ -->
-    @if (showFilters()) {
-    <div class="filters-panel">
-        <!-- Selector de rango de fechas -->
-        <div class="date-range-selector">
-            <div class="date-field">
-                <label>Desde:</label>
-                <ion-datetime-button datetime="startDate"></ion-datetime-button>
-                <ion-modal [keepContentsMounted]="true">
-                    <ng-template>
-                        <ion-datetime id="startDate" [(ngModel)]="startDate" presentation="date" [max]="today"
-                            (ionChange)="onDateChange()">
-                        </ion-datetime>
-                    </ng-template>
-                </ion-modal>
+        <!-- ============================================================
+             ENCABEZADO
+             ============================================================ -->
+        <header class="v2-header">
+            <div class="v2-header__text">
+                <h1 class="v2-title">Historial</h1>
+                <p class="v2-subtitle">
+                    {{ filteredTrips().length }} {{ filteredTrips().length === 1 ? 'viaje' : 'viajes' }}
+                </p>
             </div>
+            <button type="button" class="v2-glass-btn" (click)="toggleFilters()"
+                [attr.aria-expanded]="showFilters()" aria-controls="history-filters"
+                aria-label="Mostrar u ocultar filtros">
+                <ion-icon name="options-outline" aria-hidden="true"></ion-icon>
+            </button>
+        </header>
 
-            <div class="date-field">
-                <label>Hasta:</label>
-                <ion-datetime-button datetime="endDate"></ion-datetime-button>
-                <ion-modal [keepContentsMounted]="true">
-                    <ng-template>
-                        <ion-datetime id="endDate" [(ngModel)]="endDate" presentation="date" [max]="today"
-                            (ionChange)="onDateChange()">
-                        </ion-datetime>
-                    </ng-template>
-                </ion-modal>
-            </div>
+        <!-- Búsqueda -->
+        <div class="v2-search">
+            <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+            <ion-input type="search" inputmode="search" aria-label="Buscar viajes" placeholder="Buscar viajes"
+                [(ngModel)]="searchQuery" [debounce]="300" (ionInput)="onSearchChange()" [clearInput]="true">
+            </ion-input>
         </div>
 
         <!-- Filtros rápidos de fecha -->
-        <div class="quick-filters">
-            <ion-chip [outline]="!isQuickFilterActive('today')"
-                [color]="isQuickFilterActive('today') ? 'primary' : 'medium'" (click)="setQuickFilter('today')">
+        <div class="v2-chips" role="group" aria-label="Rango de fechas">
+            <button type="button" class="v2-chip" [class.is-active]="isQuickFilterActive('today')"
+                [attr.aria-pressed]="isQuickFilterActive('today')" (click)="setQuickFilter('today')">
                 Hoy
-            </ion-chip>
-            <ion-chip [outline]="!isQuickFilterActive('week')"
-                [color]="isQuickFilterActive('week') ? 'primary' : 'medium'" (click)="setQuickFilter('week')">
+            </button>
+            <button type="button" class="v2-chip" [class.is-active]="isQuickFilterActive('week')"
+                [attr.aria-pressed]="isQuickFilterActive('week')" (click)="setQuickFilter('week')">
                 7 días
-            </ion-chip>
-            <ion-chip [outline]="!isQuickFilterActive('month')"
-                [color]="isQuickFilterActive('month') ? 'primary' : 'medium'" (click)="setQuickFilter('month')">
+            </button>
+            <button type="button" class="v2-chip" [class.is-active]="isQuickFilterActive('month')"
+                [attr.aria-pressed]="isQuickFilterActive('month')" (click)="setQuickFilter('month')">
                 Este mes
-            </ion-chip>
-            <ion-chip [outline]="!isQuickFilterActive('all')"
-                [color]="isQuickFilterActive('all') ? 'primary' : 'medium'" (click)="setQuickFilter('all')">
+            </button>
+            <button type="button" class="v2-chip" [class.is-active]="isQuickFilterActive('all')"
+                [attr.aria-pressed]="isQuickFilterActive('all')" (click)="setQuickFilter('all')">
                 Todo
-            </ion-chip>
+            </button>
         </div>
 
-        <!-- Filtro por propósito -->
-        <div class="purpose-filter">
-            <label>Propósito:</label>
-            <ion-segment [(ngModel)]="selectedPurpose" (ionChange)="onPurposeChange()">
-                <ion-segment-button value="all">
-                    <ion-label>Todos</ion-label>
-                </ion-segment-button>
-                <ion-segment-button value="business">
-                    <ion-icon name="briefcase-outline"></ion-icon>
-                </ion-segment-button>
-                <ion-segment-button value="medical">
-                    <ion-icon name="medkit-outline"></ion-icon>
-                </ion-segment-button>
-                <ion-segment-button value="charity">
-                    <ion-icon name="heart-outline"></ion-icon>
-                </ion-segment-button>
-                <ion-segment-button value="moving">
-                    <ion-icon name="home-outline"></ion-icon>
-                </ion-segment-button>
-            </ion-segment>
-        </div>
-    </div>
-    }
-
-    <!-- ============================================================
-       RESUMEN DEL PERÍODO
-       ============================================================ -->
-    <div class="period-summary">
-        <div class="summary-item">
-            <ion-icon name="navigate-outline" color="primary"></ion-icon>
-            <div class="summary-info">
-                <span class="summary-value">{{ totalMiles().toFixed(1) }}</span>
-                <span class="summary-label">Millas</span>
-            </div>
-        </div>
-
-        <div class="summary-item">
-            <ion-icon name="car-sport-outline" color="secondary"></ion-icon>
-            <div class="summary-info">
-                <span class="summary-value">{{ filteredTrips().length }}</span>
-                <span class="summary-label">Viajes</span>
-            </div>
-        </div>
-
-        <div class="summary-item">
-            <ion-icon name="cash-outline" color="success"></ion-icon>
-            <div class="summary-info">
-                <span class="summary-value">{{ totalDeduction() == null ? 'Sin estimacion' : ('$' + totalDeduction()?.toFixed(2)) }}</span>
-                <span class="summary-label">Deducción</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============================================================
-       LISTA DE VIAJES
-       ============================================================ -->
-    @if (isLoading()) {
-    <!-- Skeleton loading -->
-    <div class="trips-loading">
-        @for (i of [1, 2, 3, 4, 5]; track i) {
-        <ion-card class="trip-card skeleton">
-            <ion-card-content>
-                <div class="skeleton-row">
-                    <ion-skeleton-text [animated]="true" style="width: 30%"></ion-skeleton-text>
-                    <ion-skeleton-text [animated]="true" style="width: 20%"></ion-skeleton-text>
+        <!-- ============================================================
+             PANEL DE FILTROS (Colapsable)
+             ============================================================ -->
+        @if (showFilters()) {
+        <section class="v2-card hist-filters" id="history-filters" aria-label="Filtros">
+            <!-- Selector de rango de fechas -->
+            <div class="hist-dates">
+                <div class="hist-date">
+                    <span class="hist-label">Desde</span>
+                    <ion-datetime-button datetime="startDate"></ion-datetime-button>
+                    <ion-modal class="v2-date-modal" [keepContentsMounted]="true">
+                        <ng-template>
+                            <ion-datetime #startPicker class="v2-datetime" id="startDate" [(ngModel)]="startDate" presentation="date"
+                                locale="es-US" [firstDayOfWeek]="0" [max]="today" (ionChange)="onDateChange()">
+                                <div slot="buttons" class="v2-datetime__actions">
+                                    <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm"
+                                        (click)="startPicker.cancel(true)">Cancelar</button>
+                                    <button type="button" class="v2-btn v2-btn--sm"
+                                        (click)="startPicker.confirm(true)">Aceptar</button>
+                                </div>
+                            </ion-datetime>
+                        </ng-template>
+                    </ion-modal>
                 </div>
-                <ion-skeleton-text [animated]="true" style="width: 60%; height: 20px"></ion-skeleton-text>
-                <div class="skeleton-row">
-                    <ion-skeleton-text [animated]="true" style="width: 25%"></ion-skeleton-text>
-                    <ion-skeleton-text [animated]="true" style="width: 25%"></ion-skeleton-text>
+
+                <div class="hist-date">
+                    <span class="hist-label">Hasta</span>
+                    <ion-datetime-button datetime="endDate"></ion-datetime-button>
+                    <ion-modal class="v2-date-modal" [keepContentsMounted]="true">
+                        <ng-template>
+                            <ion-datetime #endPicker class="v2-datetime" id="endDate" [(ngModel)]="endDate" presentation="date"
+                                locale="es-US" [firstDayOfWeek]="0" [max]="today" (ionChange)="onDateChange()">
+                                <div slot="buttons" class="v2-datetime__actions">
+                                    <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm"
+                                        (click)="endPicker.cancel(true)">Cancelar</button>
+                                    <button type="button" class="v2-btn v2-btn--sm"
+                                        (click)="endPicker.confirm(true)">Aceptar</button>
+                                </div>
+                            </ion-datetime>
+                        </ng-template>
+                    </ion-modal>
                 </div>
-            </ion-card-content>
-        </ion-card>
+            </div>
+
+            <!-- Filtro por propósito: lista desplegable -->
+            <div class="hist-purpose">
+                <span class="hist-label" id="history-purpose-label">Propósito</span>
+                <button type="button" class="hist-select" aria-haspopup="listbox"
+                    [attr.aria-expanded]="purposeOpen()" aria-labelledby="history-purpose-label history-purpose-value"
+                    (click)="purposeOpen.set(!purposeOpen())">
+                    <ion-icon [name]="purposeOption().icon" aria-hidden="true"></ion-icon>
+                    <span class="hist-select__value" id="history-purpose-value">{{ purposeOption().label }}</span>
+                    <ion-icon class="hist-select__chevron" [class.is-open]="purposeOpen()" name="chevron-down-outline"
+                        aria-hidden="true"></ion-icon>
+                </button>
+                @if (purposeOpen()) {
+                <ul class="hist-options" role="listbox" aria-labelledby="history-purpose-label">
+                    @for (option of purposeOptions; track option.value) {
+                    <li role="none">
+                        <button type="button" class="hist-option" role="option"
+                            [class.is-selected]="option.value === selectedPurpose"
+                            [attr.aria-selected]="option.value === selectedPurpose" (click)="choosePurpose(option.value)">
+                            <ion-icon [name]="option.icon" aria-hidden="true"></ion-icon>
+                            <span>{{ option.label }}</span>
+                            @if (option.value === selectedPurpose) {
+                            <ion-icon class="hist-option__check" name="checkmark-outline" aria-hidden="true"></ion-icon>
+                            }
+                        </button>
+                    </li>
+                    }
+                </ul>
+                }
+            </div>
+        </section>
         }
-    </div>
-    } @else if (filteredTrips().length === 0) {
-    <!-- Estado vacío -->
-    <div class="empty-state">
-        <ion-icon name="car-sport-outline"></ion-icon>
-        <h3>No hay viajes</h3>
-        <p>No se encontraron viajes para los filtros seleccionados.</p>
-        <ion-button fill="outline" (click)="resetFilters()">
-            Limpiar filtros
-        </ion-button>
-    </div>
-    } @else {
-    <!-- Lista de viajes -->
-    <ion-list class="trips-list">
-        @for (trip of filteredTrips(); track trip.id) {
-        <ion-item-sliding>
-            <ion-item class="trip-item" [button]="true" (click)="viewTripDetail(trip)" [detail]="true">
 
-                <!-- Icono del propósito -->
-                <div class="trip-purpose-icon" slot="start" [ngClass]="'purpose-' + trip.purpose">
-                    <ion-icon [name]="getPurposeIcon(trip.purpose)"></ion-icon>
-                </div>
+        <!-- ============================================================
+             RESUMEN DEL PERÍODO
+             ============================================================ -->
+        <div class="v2-stats hist-stats">
+            <div class="v2-stat sky">
+                <span class="v2-stat__label">Millas</span>
+                <span class="v2-stat__value">{{ totalMiles().toFixed(1) }}</span>
+            </div>
 
-                <ion-label>
-                    <!-- Fecha y hora -->
-                    <h2 class="trip-date">
-                        {{ formatDate(trip.startTime) }}
-                        <ion-badge [color]="getStatusColor(trip.status)" class="status-badge">
-                            {{ getStatusLabel(trip.status) }}
-                        </ion-badge>
-                    </h2>
+            <div class="v2-stat lilac">
+                <span class="v2-stat__label">Viajes</span>
+                <span class="v2-stat__value">{{ filteredTrips().length }}</span>
+            </div>
 
-                    <!-- Distancia y duración -->
-                    <div class="trip-stats">
-                        <span class="stat">
-                            <ion-icon name="navigate-outline"></ion-icon>
-                            {{ trip.distanceMiles.toFixed(2) }} mi
-                        </span>
-                        <span class="stat">
-                            <ion-icon name="time-outline"></ion-icon>
-                            {{ formatDuration(trip.durationSeconds || 0) }}
-                        </span>
-                        <span class="stat deduction">
-                            <ion-icon name="cash-outline"></ion-icon>
-                            {{ calculateTripDeduction(trip) }}
-                        </span>
+            <div class="v2-stat mint">
+                <span class="v2-stat__label">Deducción estimada</span>
+                <span class="v2-stat__value">{{ formatUsd(totalDeduction().amount) }}</span>
+            </div>
+        </div>
+        @if (totalDeduction().withoutAmount; as count) {
+        <p class="hist-note">El total no incluye {{ count }} {{ count === 1 ? 'viaje que aún no tiene' : 'viajes que aún no tienen' }} cálculo.</p>
+        }
+
+        <!-- ============================================================
+             LISTA DE VIAJES
+             ============================================================ -->
+        @if (isLoading()) {
+        <!-- Skeleton loading -->
+        <div class="hist-loading" role="status" aria-label="Cargando viajes">
+            @for (i of [1, 2, 3, 4, 5]; track i) {
+            <div class="v2-skeleton"></div>
+            }
+        </div>
+        } @else if (filteredTrips().length === 0) {
+        <!-- Estado vacío -->
+        <div class="v2-empty">
+            <ion-icon name="car-sport-outline" aria-hidden="true"></ion-icon>
+            <h3>No hay viajes</h3>
+            <p>No se encontraron viajes para los filtros seleccionados.</p>
+            <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm hist-reset" (click)="resetFilters()">
+                Limpiar filtros
+            </button>
+        </div>
+        } @else {
+        <!-- Lista de viajes -->
+        <ion-list class="v2-list-card hist-list" lines="none">
+            @for (trip of filteredTrips(); track trip.id) {
+            <ion-item-sliding>
+                <ion-item class="hist-item" lines="none" [button]="true" (click)="viewTripDetail(trip)"
+                    [detail]="false">
+                    <div class="v2-row">
+                        <!-- Icono del propósito -->
+                        <div class="v2-tile" [ngClass]="'purpose-' + trip.purpose">
+                            <ion-icon [name]="getPurposeIcon(trip.purpose)" aria-hidden="true"></ion-icon>
+                        </div>
+
+                        <div class="v2-row__body">
+                            <span class="v2-row__title">{{ getPurposeLabel(trip.purpose) }}</span>
+                            <span class="v2-row__meta">
+                                {{ formatDate(trip.startTime) }} · {{ formatDuration(trip.durationSeconds || 0) }}
+                                @if (trip.status !== 'Completed') {
+                                · <span class="hist-status" [ngClass]="'status-' + getStatusColor(trip.status)">{{ getStatusLabel(trip.status) }}</span>
+                                }
+                            </span>
+                        </div>
+
+                        <div class="v2-row__right">
+                            <span class="v2-row__value">{{ trip.distanceMiles.toFixed(2) }} mi</span>
+                            <span class="v2-row__note" [class.muted]="deductionAmount(trip) == null">{{ deductionText(trip) }}</span>
+                        </div>
                     </div>
+                </ion-item>
 
-                    <!-- Propósito -->
-                    <ion-note color="medium">
-                        {{ getPurposeLabel(trip.purpose) }}
-                    </ion-note>
-                </ion-label>
+                <!-- Opciones de deslizamiento -->
+                <ion-item-options side="end">
+                    <ion-item-option color="primary" (click)="shareTrip(trip)" aria-label="Compartir viaje">
+                        <ion-icon name="share-outline" slot="icon-only" aria-hidden="true"></ion-icon>
+                    </ion-item-option>
+                    <ion-item-option color="danger" (click)="deleteTrip(trip)" aria-label="Eliminar viaje">
+                        <ion-icon name="trash-outline" slot="icon-only" aria-hidden="true"></ion-icon>
+                    </ion-item-option>
+                </ion-item-options>
+            </ion-item-sliding>
+            }
+        </ion-list>
 
-            </ion-item>
-
-            <!-- Opciones de deslizamiento -->
-            <ion-item-options side="end">
-                <ion-item-option color="primary" (click)="shareTrip(trip)">
-                    <ion-icon name="share-outline" slot="icon-only"></ion-icon>
-                </ion-item-option>
-                <ion-item-option color="danger" (click)="deleteTrip(trip)">
-                    <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
-                </ion-item-option>
-            </ion-item-options>
-        </ion-item-sliding>
+        <!-- Infinite scroll -->
+        <ion-infinite-scroll (ionInfinite)="loadMore($event)">
+            <ion-infinite-scroll-content loadingSpinner="crescent">
+            </ion-infinite-scroll-content>
+        </ion-infinite-scroll>
         }
-    </ion-list>
 
-    <!-- Infinite scroll -->
-    <ion-infinite-scroll (ionInfinite)="loadMore($event)">
-        <ion-infinite-scroll-content loadingSpinner="crescent">
-        </ion-infinite-scroll-content>
-    </ion-infinite-scroll>
-    }
-
+    </div>
 </ion-content>

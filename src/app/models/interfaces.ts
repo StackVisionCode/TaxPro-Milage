@@ -1,5 +1,5 @@
 /**
- * TaxPro Mileage - Modelos de Datos
+ * TaxOffix - Modelos de Datos
  * ==================================
  */
 
@@ -30,9 +30,33 @@ export interface Vehicle {
   currentMileage: number;
   updatedAt: string;
   isDefault: boolean;
+  /** Foto nueva del vehículo; null si nunca tuvo una. `photo` queda solo para la heredada. */
+  vehiclePhoto?: VehiclePhotoState | null;
 }
 
-export type VehicleInput = Pick<Vehicle, "plate" | "make" | "model" | "year" | "color" | "photo" | "currentMileage" | "isDefault">;
+export type VehiclePhotoStatus = 'none' | 'processing' | 'in_review' | 'ready' | 'failed';
+export type VehiclePhotoFailureCode = 'infected' | 'blocked' | 'rejected' | 'storage_full' | 'timed_out';
+
+export interface VehiclePhotoState {
+  fileId: string | null;
+  status: VehiclePhotoStatus;
+  failureCode: VehiclePhotoFailureCode | null;
+  updatedAt: string;
+}
+
+export interface VehiclePhotoUploadResult {
+  fileId: string;
+  status: VehiclePhotoStatus;
+}
+
+export interface VehiclePhotoLink {
+  fileId: string;
+  url: string;
+  expiresAtUtc: string;
+}
+
+// Sin `photo`: la app nueva nunca lo envía (contrato §4).
+export type VehicleInput = Pick<Vehicle, "plate" | "make" | "model" | "year" | "color" | "currentMileage" | "isDefault">;
 
 export interface VehiclePage {
   items: Vehicle[];
@@ -96,6 +120,22 @@ export interface LatLng {
 export type TripStatus = 'InProgress' | 'Completed' | 'Paused' | 'Cancelled';
 export type TripPurpose = 'business' | 'medical' | 'moving' | 'personal' | 'charity';
 
+/** Por qué un viaje tiene, o no, deducción estimada con la tasa del IRS. */
+export type TripDeductionStatus =
+  | 'Calculated'
+  | 'Pending'
+  | 'NotDeductible'
+  | 'RateMissing'
+  | 'Cancelled';
+
+export interface TripDeduction {
+  status: TripDeductionStatus;
+  ratePerMile: number | null;
+  amount: number | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+}
+
 export interface Trip {
   id: string;
   customerid?: string;
@@ -106,6 +146,9 @@ export interface Trip {
   estimatedAmount?: number | null;
   currency?: string | null;
   ratePerMile?: number | null;
+  deduction?: TripDeduction;
+  /** Más del 10 % de la distancia son saltos sin señal; lo decide el servidor. */
+  routeIncomplete?: boolean;
   syncState?: 'pending' | 'synced';
   vehicleId?: string;
   startTime: string;
@@ -156,7 +199,9 @@ export interface UserStatistics {
   totalMiles: number;
   totalKilometers: number;
   totalDurationSeconds: number;
-  totalDeductionAmount: number | null;
+  totalDeductionAmount: number;
+  deductionThisMonth: number;
+  deductionThisYear: number;
   estimatedAmounts?: { currency: string; amount: number }[];
   tripsWithoutRate?: number;
   tripsThisWeek: number;
@@ -248,6 +293,13 @@ export interface TrackingState {
   routePoints: GpsPoint[];
   startTime?: number;
   elapsedTime: number;
+  // Inicio del tramo activo y segundos acumulados antes de él: el tiempo sale del reloj, no de un contador
+  activeSince?: number;
+  elapsedBefore?: number;
+  // Última posición recogida del servicio de Android
+  recorderCursor?: number;
+  // Tras una pausa, lo que se movió el teléfono hasta el siguiente punto no cuenta (igual que en el servidor)
+  resumed?: boolean;
   currentDistance: number;
   currentSpeed: number;
   lastUpdate?: number;
@@ -351,17 +403,4 @@ export interface OperationResult<T = void> {
   success: boolean;
   data?: T;
   error?: string;
-}
-
-export interface IIRSConfiguration {
-  id: string;          // GUID
-  companyId: string;   // GUID
-  customerId: string | null; // GUID o null
-  taxUserId: string;   // GUID
-  name: string | null;
-  currency: string | null;
-  mileageRate: number | null; // sin tarifa configurada: null
-  distanceUnit: string; // ej: "miles" | "km" (si quieres lo tipamos)
-  isActive: boolean;
-  isAll: boolean;
 }

@@ -1,469 +1,353 @@
-/* ==============================================
-   PROFILE CONTENT BACKGROUND
-   ============================================== */
-ion-content {
-    --background: #ffffff;
+/**
+ * Perfil — estilos propios de la pantalla (el resto viene de theme/v2.scss)
+ */
+
+a.v2-glass-btn {
+  text-decoration: none;
 }
 
-/* ==============================================
-   PROFILE HEADER
-   ============================================== */
-.profile-header {
-    text-align: center;
-    padding: 24px 16px;
-    background: linear-gradient(135deg, #64748b 0%, #475569 100%);
-    border-radius: 0 0 24px 24px;
-    margin: -16px -16px 16px -16px;
-    color: white;
+/* ---------- Tarjeta de usuario ---------- */
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
-.avatar-container {
-    position: relative;
-    display: inline-block;
-    cursor: pointer;
-}
+.user-avatar {
+  position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--v2-sky);
 
-.profile-avatar {
-    width: 100px;
-    height: 100px;
-    border: 4px solid white;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-}
-
-.profile-avatar img {
+  img {
+    display: block;
     width: 100%;
     height: 100%;
+    border-radius: inherit;
     object-fit: cover;
+  }
 }
 
-.avatar-edit-badge {
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    background: #3b82f6;
-    border-radius: 50%;
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px solid white;
+.user-avatar__badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--v2-card);
+  background: var(--v2-primary);
+  color: #fff;
+  font-size: 13px;
 }
 
-.avatar-edit-badge ion-icon {
-    font-size: 16px;
-    color: white;
+.user-card__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .user-name {
-    margin: 16px 0 4px 0;
-    font-size: 1.5rem;
-    font-weight: 600;
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--v2-ink);
+  overflow-wrap: anywhere;
 }
 
 .user-email {
-    margin: 0;
-    opacity: 0.9;
-    font-size: 0.9rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--v2-muted);
+  overflow-wrap: anywhere;
 }
 
-/* ==============================================
-   CARDS
-   ============================================== */
-ion-card {
-    margin: 16px 0;
-    border-radius: 16px;
-    background: #ffffff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-    border: 1px solid #f1f5f9;
+/* ---------- Vehículos ---------- */
+.add-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-family: inherit;
+
+  ion-icon {
+    font-size: 16px;
+  }
 }
 
-ion-card-header {
-    ion-card-title {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 1.1rem;
-        color: #1e293b;
-
-        ion-icon {
-            color: #64748b;
-        }
-    }
-}
-
-ion-card-content {
-    color: #475569;
-}
-
-/* ==============================================
-   VEHÍCULOS
-   ============================================== */
 .vehicle-card {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px;
-    background: #f8fafc;
-    border-radius: 12px;
-    margin-bottom: 12px;
-    border: 1px solid #e2e8f0;
-    flex-wrap: wrap;
-}
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 8px 14px 14px;
+  border-radius: var(--v2-radius-card);
+  background: var(--v2-card);
+  color: var(--v2-ink);
 
-.vehicle-card.default {
-    border-color: #3b82f6;
-    background: #eff6ff;
+  &.default {
+    background: var(--v2-mint);
+    color: var(--v2-mint-ink);
+
+    .vehicle-details {
+      color: var(--v2-mint-ink);
+      opacity: 0.8;
+    }
+
+    .icon-btn {
+      color: var(--v2-mint-ink);
+    }
+
+    .icon-btn--danger {
+      color: var(--v2-red);
+    }
+  }
 }
 
 .vehicle-photo {
-    width: 60px;
-    height: 60px;
-    min-width: 60px;
-    border-radius: 12px;
-    background: #e2e8f0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    position: relative;
-    cursor: pointer;
-}
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  position: relative;
+  background: #fff;
+  color: inherit;
+  font-size: 24px;
 
-.vehicle-photo img {
+  &:focus-visible {
+    outline: 2px solid var(--v2-primary);
+    outline-offset: 2px;
+  }
+
+  img,
+  .photo-skeleton {
     width: 100%;
     height: 100%;
+    margin: 0;
+    border-radius: inherit;
     object-fit: cover;
+  }
+
+  &.dimmed img {
+    opacity: 0.5;
+  }
 }
 
-.vehicle-photo>ion-icon {
-    font-size: 28px;
-    color: #94a3b8;
+// Insignia sobre la esquina de la foto: cámara, en curso, en revisión o fallo.
+.photo-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--v2-ink);
+  color: #fff;
+  font-size: 12px;
+
+  &.edit {
+    background: var(--v2-primary);
+  }
+
+  &.warning {
+    background: var(--v2-red);
+  }
 }
 
-.vehicle-photo .photo-edit {
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    background: rgba(0, 0, 0, 0.6);
-    padding: 3px;
-    border-radius: 4px 0 0 0;
+.vehicle-photo-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 500;
+
+  &.failed {
+    color: var(--v2-red);
+  }
 }
 
-.vehicle-photo .photo-edit ion-icon {
-    font-size: 12px;
-    color: white;
+.photo-retry {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--v2-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vehicle-limit {
+  margin: 0;
+  font-size: 13px;
+  color: var(--v2-muted);
+}
+
+.add-vehicle:disabled {
+  opacity: 0.45;
+}
+
+.vehicle-card:not(.default) .vehicle-photo {
+  background: var(--v2-bg);
 }
 
 .vehicle-info {
-    flex: 1;
-    min-width: 120px;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .vehicle-plate {
-    font-weight: 700;
-    font-size: 1.1rem;
-    color: #1e293b;
+  font-size: 18px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  overflow-wrap: anywhere;
 }
 
 .vehicle-details {
-    font-size: 0.8rem;
-    color: #64748b;
-}
-
-.vehicle-mileage {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.8rem;
-    color: #3b82f6;
-    margin-top: 4px;
-}
-
-.vehicle-mileage ion-icon {
-    font-size: 14px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--v2-muted);
+  overflow-wrap: anywhere;
 }
 
 .vehicle-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
 }
 
-.vehicle-actions ion-chip {
-    margin: 0;
-    font-size: 0.7rem;
-    height: 24px;
+.vehicle-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: var(--v2-mint-ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
 }
 
-.empty-vehicles {
-    text-align: center;
-    padding: 24px;
-    color: #64748b;
-    background: #f1f5f9;
+.vehicle-use {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--v2-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--v2-muted);
+  font-size: 20px;
+
+  &:active {
+    background: rgba(17, 19, 24, 0.06);
+  }
+}
+
+.icon-btn--danger {
+  color: var(--v2-red);
+}
+
+.v2-card > .v2-empty {
+  padding: 20px 12px 16px;
+}
+
+/* ---------- Filas de ajustes ---------- */
+.setting-row {
+  min-height: 64px;
+
+  .v2-tile {
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
+  }
+
+  ion-select {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 46%;
+    min-height: 44px;
+    --padding-start: 0;
+    --padding-end: 0;
+    --highlight-color-focused: transparent;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--v2-muted);
+
+    &::part(text) {
+      text-align: right;
+    }
+
+    &::part(icon) {
+      color: #c9cdd6;
+      opacity: 1;
+    }
+  }
+
+  ion-toggle {
+    flex: 0 0 auto;
+  }
 }
 
-.empty-vehicles ion-icon {
-    font-size: 48px;
-    margin-bottom: 8px;
-    color: #cbd5e0;
+.setting-label {
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--v2-ink);
 }
 
-.empty-vehicles p {
-    color: #64748b;
-    margin: 8px 0;
+.setting-desc {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--v2-muted);
 }
 
-.empty-vehicles .hint {
-    font-size: 0.8rem;
-    font-style: italic;
-    color: #94a3b8;
-}
-
-.logout-btn {
-    margin: 24px 0;
-}
-
-/* ==============================================
-   ITEMS & LISTS
-   ============================================== */
-ion-list {
-    background: transparent;
-}
-
-ion-item {
-    --background: #ffffff;
-    --color: #1e293b;
-    --border-color: #f1f5f9;
-
-    ion-label {
-        h3 {
-            font-weight: 600;
-            color: #1e293b;
-        }
-
-        p {
-            font-size: 0.8rem;
-            color: #64748b;
-        }
-    }
-
-    ion-icon[slot="start"] {
-        color: #64748b;
-    }
-
-    ion-note {
-        color: #64748b;
-        font-size: 0.85rem;
-    }
-}
-
-/* ==============================================
-   BUTTONS
-   ============================================== */
-ion-button[fill="outline"] {
-    --border-color: #e2e8f0;
-    --color: #475569;
-}
-
-ion-button[fill="clear"] {
-    --color: #64748b;
-}
-
-/* ==============================================
-   DARK MODE
-   ============================================== */
-:host-context(body.dark) {
-
-    /* Profile Content Background */
-    ion-content {
-        --background: #121212;
-    }
-
-    /* Profile Header */
-    .profile-header {
-        background: linear-gradient(135deg, #2d3748 0%, #1e293b 100%);
-    }
-
-    .avatar-container {
-        .profile-avatar {
-            border-color: #4a5568;
-        }
-
-        .avatar-edit-badge {
-            background: #60a5fa;
-            border-color: #4a5568;
-        }
-    }
-
-    .user-name,
-    .user-email {
-        color: #ffffff;
-    }
-
-    /* Cards */
-    ion-card {
-        --background: #1e1e1e;
-        background: #1e1e1e;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-        border-color: #2d3748;
-    }
-
-    ion-card-header {
-        ion-card-title {
-            color: #ffffff;
-
-            ion-icon {
-                color: #60a5fa;
-            }
-        }
-    }
-
-    ion-card-content {
-        color: #e2e8f0;
-    }
-
-    /* Vehicle Cards */
-    .vehicle-card {
-        background: #1e1e1e;
-        border-color: #333333;
-
-        &.default {
-            border-color: #60a5fa;
-            background: rgba(96, 165, 250, 0.1);
-        }
-    }
-
-    .vehicle-photo {
-        background: #2d3748;
-
-        >ion-icon {
-            color: #94a3b8;
-        }
-
-        .photo-edit {
-            background: rgba(96, 165, 250, 0.8);
-        }
-    }
-
-    .vehicle-plate {
-        color: #ffffff;
-    }
-
-    .vehicle-details {
-        color: #94a3b8;
-    }
-
-    .vehicle-mileage {
-        color: #60a5fa;
-    }
-
-    /* Empty Vehicles */
-    .empty-vehicles {
-        background: #1e1e1e;
-        color: #94a3b8;
-
-        ion-icon {
-            color: #4a5568;
-        }
-
-        p {
-            color: #94a3b8;
-        }
-
-        .hint {
-            color: #6b7280;
-        }
-    }
-
-    /* Lists */
-    ion-list {
-        background: transparent;
-    }
-
-    /* Items */
-    ion-item {
-        --background: #1e1e1e;
-        --color: #ffffff;
-        --border-color: #2d3748;
-
-        ion-label {
-            color: #ffffff;
-
-            h3 {
-                color: #ffffff;
-            }
-
-            p {
-                color: #94a3b8;
-            }
-        }
-
-        ion-note {
-            color: #94a3b8;
-        }
-
-        ion-icon[slot="start"] {
-            color: #60a5fa;
-        }
-    }
-
-    /* Buttons */
-    ion-button[fill="outline"] {
-        --border-color: #4a5568;
-        --color: #ffffff;
-        --background-hover: rgba(74, 85, 104, 0.1);
-    }
-
-    ion-button[fill="clear"] {
-        --color: #94a3b8;
-
-        &[color="danger"] {
-            --color: #f87171;
-        }
-    }
-
-    /* Logout button */
-    .logout-btn {
-        --border-color: #f87171;
-        --color: #f87171;
-    }
-
-    /* Chips */
-    ion-chip {
-        --background: rgba(96, 165, 250, 0.2);
-        --color: #60a5fa;
-        border: 1px solid #60a5fa;
-    }
-
-    /* Selects */
-    ion-select {
-        --placeholder-color: #94a3b8;
-        color: #ffffff;
-    }
-
-    /* Toggles */
-    ion-toggle {
-        --handle-background: #ffffff;
-        --handle-background-checked: #ffffff;
-        --background: #4a5568;
-        --background-checked: #60a5fa;
-    }
-
-    /* Vehicle Actions */
-    .vehicle-actions {
-        ion-button {
-            --color: #94a3b8;
-
-            &[color="danger"] {
-                --color: #f87171;
-            }
-        }
-
-        ion-chip[color="primary"] {
-            --background: rgba(96, 165, 250, 0.2);
-            --color: #60a5fa;
-        }
-    }
+.setting-value {
+  flex: 0 1 auto;
+  max-width: 55%;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--v2-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
 }

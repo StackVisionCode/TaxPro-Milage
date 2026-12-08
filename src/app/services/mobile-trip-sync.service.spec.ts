@@ -5,6 +5,7 @@ import { BehaviorSubject, of, throwError } from 'rxjs';
 import { Preferences } from '@capacitor/preferences';
 import { Network } from '@capacitor/network';
 import { App } from '@capacitor/app';
+import { setAppLanguage } from '../i18n/app-messages';
 import { MobileTripSyncService } from './mobile-trip-sync.service';
 import { CustomerTokenService } from './customer-token.service';
 import { TrackingState } from '../models/interfaces';
@@ -188,5 +189,133 @@ describe('Mobile durable tracking journal', () => {
     await service.flush();
     expect(JSON.stringify(http.post.calls.mostRecent().args[1])).toBe(original);
     expect(service.pendingCount$.value).toBe(0);
+  });
+
+  it('keeps a trip the server refuses and syncs the others', async () => {
+    await service.record(state());
+    await service.record({ ...state(), tripId: 'other-uuid' });
+    await failedFlush();
+    http.post.and.callFake((_url: string, body: any) =>
+      body.clientTripId === 'local-uuid'
+        ? throwError(() => new HttpErrorResponse({ status: 400 }))
+        : of({ ...ack(body), clientTripId: body.clientTripId })
+    );
+    await service.flush();
+    const trips = journal().trips;
+    expect(trips['local-uuid'].operations.length).toBe(1);
+    expect(trips['other-uuid'].operations.length).toBe(0);
+    expect(service.error$.value).toContain('no se pudo sincronizar');
+  });
+
+  it('goes on by itself a minute after reaching the rate limit', async () => {
+    http.post.and.callFake(() => throwError(() => new HttpErrorResponse({ status: 429 })));
+    const timer = spyOn(window, 'setTimeout').and.callThrough();
+    await service.record(state());
+    await failedFlush();
+    const retry = timer.calls.allArgs().find(([, wait]) => wait === 60_000);
+    expect(retry).toBeDefined();
+    clearTimeout(timer.calls.all().find((call) => call.args[1] === 60_000)!.returnValue);
+    http.post.and.callFake((_url: string, body: any) => of(ack(body)));
+    (retry![0] as () => void)();
+    await service.flush();
+    expect(service.pendingCount$.value).toBe(0);
+  });
+
+  it('tells the person when the server refuses an edit', async () => {
+    http.patch.and.callFake(() => throwError(() => new HttpErrorResponse({ status: 409 })));
+    await expectAsync(service.mutate(ack({}), 'edit', { notes: 'x' })).toBeRejectedWithError(/no aceptó el cambio/);
+  });
+
+  it('closes a trip at the time it really ended', async () => {
+    const trip = state();
+    const endedAt = trip.routePoints[0].timestamp + 4000;
+    await service.record(trip, 'complete', endedAt);
+    const { operations, local } = journal().trips['local-uuid'];
+    expect(operations[1].body.observedAt).toBe(new Date(endedAt).toISOString());
+    expect(local.endTime).toBe(new Date(endedAt).toISOString());
+  });
+
+  describe('commercial rejection', () => {
+    const notIncluded = (state: 'Grace' | 'NotIncluded', graceEndsAtUtc?: string) =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 403,
+            error: {
+              code: 'Mobile.ApplicationAccessNotIncluded',
+              params: { application: 'client_mobile', state, ...(graceEndsAtUtc ? { graceEndsAtUtc } : {}) },
+            },
+          })
+      );
+    const other = (): TrackingState => ({ ...state(), tripId: 'other-uuid' });
+    const accepted = (body: any) => of({ ...ack(body), id: `server-${body.clientTripId}`, clientTripId: body.clientTripId });
+
+    beforeEach(() => setAppLanguage('en'));
+
+    async function recordBoth() {
+      await service.record(state());
+      await service.record(other());
+      await failedFlush();
+    }
+
+    it('holds the rejected trip and keeps syncing the others without deleting anything', async () => {
+      await recordBoth();
+      http.post.and.callFake((_url: string, body: any) =>
+        body.clientTripId === 'local-uuid' ? notIncluded('Grace', '2026-12-30T10:00:00Z') : accepted(body)
+      );
+      await service.flush();
+      const trips = journal().trips;
+      expect(trips['local-uuid'].operations.length).toBe(1);
+      expect(trips['local-uuid'].held.state).toBe('Grace');
+      expect(trips['other-uuid'].operations.length).toBe(0);
+      expect(trips['other-uuid'].serverId).toBe('server-other-uuid');
+      expect(service.access$.value).toEqual({ state: 'Grace', graceEndsAtUtc: '2026-12-30T10:00:00Z' });
+      expect(service.pendingTripCount$.value).toBe(1);
+      expect(service.error$.value).toBe(
+        "You can't start new trips in the app. Trips you already recorded will sync until December 30, 2026."
+      );
+    });
+
+    it('keeps the trips on the phone when the access ended', async () => {
+      await recordBoth();
+      http.post.and.callFake(() => notIncluded('NotIncluded'));
+      await service.flush();
+      expect(store.size).toBe(1);
+      expect(Object.values(journal().trips).every((t: any) => t.operations.length === 1)).toBeTrue();
+      expect(service.error$.value).toBe(
+        'Mobile app access ended for your tax office. Trips saved on this phone are kept.'
+      );
+    });
+
+    it('retries a held trip later and releases it once accepted', async () => {
+      await recordBoth();
+      http.post.and.callFake(() => notIncluded('Grace', '2026-12-30T10:00:00Z'));
+      await service.flush();
+      http.post.and.callFake((_url: string, body: any) => accepted(body));
+      await service.flush();
+      const trips = journal().trips;
+      expect(trips['local-uuid'].operations.length).toBe(0);
+      expect(trips['local-uuid'].held).toBeUndefined();
+      expect(service.access$.value).toBeNull();
+      expect(service.error$.value).toBeNull();
+      expect(service.pendingTripCount$.value).toBe(0);
+    });
+
+    it('lists what is pending for export, also for an account that is signed out', async () => {
+      const done = state();
+      await service.record(done, 'complete');
+      await service.record(other());
+      await failedFlush();
+      account = 'customer-b';
+      const pending = await service.pendingSnapshot('office-a:customer-a:customer-a');
+      expect(pending.length).toBe(2);
+      const completed = pending.find((t) => t.clientTripId === 'local-uuid')!;
+      expect(completed.vehicle).toBe('vehicle-uuid');
+      expect(completed.purpose).toBe('business');
+      expect(completed.miles).toBe(1);
+      expect(completed.startedAt).toBe(new Date(done.routePoints[0].timestamp).toISOString());
+      expect(pending.find((t) => t.clientTripId === 'other-uuid')!.miles).toBeNull();
+      expect(await service.pendingSnapshot()).toEqual([]);
+    });
   });
 });
