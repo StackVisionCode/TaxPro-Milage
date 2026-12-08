@@ -241,7 +241,7 @@ private struct FilaMas: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(bloqueada ? Paleta.apagado : Paleta.tinta)
                     .frame(width: Medidas.ladoMosaicoAjuste, height: Medidas.ladoMosaicoAjuste)
-                    .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 Text(titulo)
                     .font(.inter(15, .seminegrita, relativa: .subheadline))

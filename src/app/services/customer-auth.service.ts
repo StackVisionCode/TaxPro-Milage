@@ -31,7 +31,6 @@ import {
 } from '../models/customer-login.interface';
 import { CustomerTokenService } from './customer-token.service';
 import { ApplicationAccessStore } from './application-access';
-import { setAppLanguage } from '../i18n/app-messages';
 import { interpretLoginResponse, MfaSetupRequiredError, PasswordChangeRequiredError } from './customer-login-outcome';
 import { QuickSignInDisabledError, renewQuickSignIn } from './session-end';
 import { SessionEndService } from './session-end.service';
@@ -194,7 +193,6 @@ export class CustomerAuthService implements OnDestroy {
             permissions: response.permissions,
             timeZoneId: response.timeZoneId,
           };
-          setAppLanguage(response.language);
           this.applicationAccess.set(response.applicationAccess);
           this.currentCustomerSubject.next(customer);
           this.injector.get(SessionEndService).rememberOffice(response.tenant?.subDomain);

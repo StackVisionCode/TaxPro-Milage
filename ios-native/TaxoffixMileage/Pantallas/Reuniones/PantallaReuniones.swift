@@ -270,7 +270,7 @@ private struct FilaReunion: View {
                     .foregroundStyle(Paleta.tinta)
             }
             .frame(width: Medidas.ladoMosaico, height: Medidas.ladoMosaico)
-            .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioMosaico, style: .continuous))
+            .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioMosaico, style: .continuous))
             .accessibilityHidden(true)
         } else {
             Mosaico(simbolo: "video", tono: .neutro)

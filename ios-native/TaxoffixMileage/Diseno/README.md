@@ -95,7 +95,7 @@ ZStack(alignment: .top) { Mapa(); CieloHeroe(); encabezado }
 
 | Modificador | Qué hace |
 |---|---|
-| `.vidrio(_ forma:, relleno: Double = 0.5, filo: Double = 0.8, sombra: Bool = false)` | Superficie de vidrio (desenfoque + blanco + filo) con cualquier `InsettableShape`. |
+| `.vidrio(_ forma:, relleno: Double = 0.72, filo: Double = 0.8, sombra: Bool = false)` | Superficie de vidrio (desenfoque + blanco + filo) con cualquier `InsettableShape`. |
 | `.vidrioSobreAzul(_ forma:, relleno: Double = 0.2, filo: Double = 0.3)` | Vidrio para fondos azules u oscuros. |
 
 ```swift

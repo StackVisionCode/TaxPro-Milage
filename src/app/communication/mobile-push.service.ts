@@ -12,6 +12,7 @@ import { CustomerTokenService } from '../services/customer-token.service';
 import { CommunicationRealtimeService } from './communication-realtime.service';
 import { AppNotice, ChatMessage, IncomingCall, accountKey } from './communication.model';
 import { campaignPushRoute } from './campaign-push-route';
+import { pushRequestPath } from './notification-catalog';
 
 @Injectable({ providedIn: 'root' })
 export class MobilePushService {
@@ -58,7 +59,15 @@ export class MobilePushService {
     this.realtime
       .on<AppNotice>('notification.received')
       .subscribe(
-        (n) => void this.local(n.title, n.body, { section: 'notifications', notificationId: n.id })
+        (n) =>
+          void this.local(n.title, n.body, {
+            section: 'notifications',
+            notificationId: n.id,
+            resourceType: n.resourceType ?? '',
+            resourceId: n.resourceId ?? '',
+            requestId: n.resourceContext?.['requestId'] ?? '',
+            formRequestId: n.resourceContext?.['formRequestId'] ?? '',
+          })
       );
   }
   async enable() {
@@ -183,6 +192,19 @@ export class MobilePushService {
     const claims = this.tokens.decodeToken();
     if (data['tenantId'] && data['tenantId'] !== claims?.tenant_id) return;
     if (data['recipientUserId'] && data['recipientUserId'] !== claims?.sub) return;
+    // Solicitud de documento o formulario: directo a donde se sube, sin pasar por la bandeja.
+    const request = pushRequestPath(data);
+    if (request) {
+      if (typeof data['notificationId'] === 'string')
+        void firstValueFrom(
+          this.http.post(
+            `${environment.apiUrl}/communication/notifications/${encodeURIComponent(data['notificationId'])}/read`,
+            {}
+          )
+        ).catch(() => undefined);
+      await this.router.navigateByUrl(request);
+      return;
+    }
     // Push de campaña: su ruta del portal se traduce a una pantalla de la app (nunca un enlace libre).
     const campaign = campaignPushRoute(data['actionPath']);
     if (campaign) {

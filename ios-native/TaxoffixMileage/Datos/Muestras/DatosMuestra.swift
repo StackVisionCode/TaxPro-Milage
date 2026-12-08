@@ -12,6 +12,8 @@ enum DatosMuestra {
     static let oficinas = [
         OficinaCliente(tenantId: "ofi-rivera", name: "Rivera Tax & Accounting", subdomain: "rivera", mfaRequired: false),
         OficinaCliente(tenantId: "ofi-solano", name: "Solano Contadores", subdomain: "solano", mfaRequired: true),
+        OficinaCliente(tenantId: "ofi-lago", name: "Lago Taxes", subdomain: "lago", availability: "ApplicationNotIncluded",
+                       alternativeApplication: "client_portal"),
     ]
 
     static let contacto = ContactoCliente(primaryPhone: cliente.phoneNumber, primaryEmail: cliente.email)

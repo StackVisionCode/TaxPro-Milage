@@ -16,9 +16,15 @@ struct OficinaCliente: Codable, Equatable, Identifiable, Hashable {
     var name: String
     var subdomain: String
     var mfaRequired: Bool
+    /// `Available`, `Grace`, `ApplicationNotIncluded` u `OfficePaused`; nil con un backend anterior.
+    var availability: String? = nil
+    var alternativeApplication: String? = nil
+    var graceEndsAtUtc: Date? = nil
     var id: String { tenantId }
 
-    init(tenantId: String, name: String, subdomain: String = "", mfaRequired: Bool = false) {
+    init(tenantId: String, name: String, subdomain: String = "", mfaRequired: Bool = false,
+         availability: String? = nil, alternativeApplication: String? = nil, graceEndsAtUtc: Date? = nil) {
+        self.availability = availability; self.alternativeApplication = alternativeApplication; self.graceEndsAtUtc = graceEndsAtUtc
         self.tenantId = tenantId; self.name = name; self.subdomain = subdomain; self.mfaRequired = mfaRequired
     }
     init(from decoder: Decoder) throws {
@@ -27,6 +33,9 @@ struct OficinaCliente: Codable, Equatable, Identifiable, Hashable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         subdomain = try c.decodeIfPresent(String.self, forKey: .subdomain) ?? ""
         mfaRequired = try c.decodeIfPresent(Bool.self, forKey: .mfaRequired) ?? false
+        availability = try c.decodeIfPresent(String.self, forKey: .availability)
+        alternativeApplication = try c.decodeIfPresent(String.self, forKey: .alternativeApplication)
+        graceEndsAtUtc = try c.decodeIfPresent(Date.self, forKey: .graceEndsAtUtc)
     }
 }
 
@@ -51,6 +60,7 @@ struct RespuestaLogin: Codable, Equatable {
     var takeoverTicket: String? = nil
     var takeoverTicketExpiresInSeconds: Int? = nil
     var deviceToken: String? = nil
+    var sessionExpiresAtUtc: String? = nil
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -66,6 +76,7 @@ struct RespuestaLogin: Codable, Equatable {
         takeoverTicket = try c.decodeIfPresent(String.self, forKey: .takeoverTicket)
         takeoverTicketExpiresInSeconds = try c.decodeIfPresent(Int.self, forKey: .takeoverTicketExpiresInSeconds)
         deviceToken = try c.decodeIfPresent(String.self, forKey: .deviceToken)
+        sessionExpiresAtUtc = try c.decodeIfPresent(String.self, forKey: .sessionExpiresAtUtc)
     }
 }
 
@@ -109,6 +120,7 @@ struct TokensSesion: Codable, Equatable {
     var refreshToken: String
     var expiresInSeconds: Int? = nil
     var deviceToken: String? = nil
+    var sessionExpiresAtUtc: String? = nil
 }
 
 /// Respuesta de POST /auth/mobile/session/takeover.
@@ -150,6 +162,7 @@ struct RespuestaYo: Decodable, Equatable {
     var permissions: [String]?
     var timeZoneId: String?
     var phoneNumber: String?
+    var applicationAccess: AccesoAplicacion?
 }
 
 /// Cliente con sesión (`ICustomerProfile`).

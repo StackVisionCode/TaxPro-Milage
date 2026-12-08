@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "5"
 # Único paquete de terceros: el WebRTC.xcframework de Google (distribución SPM binaria) para el
 # audio/video en vivo de llamadas y reuniones (`Datos/Portal/Medios/`). Versión fija.
 packages:

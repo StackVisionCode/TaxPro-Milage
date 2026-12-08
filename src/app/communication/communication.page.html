@@ -419,7 +419,7 @@
       } } @for(item of items; track item.key){ @if(item.type === 'day'){
       <span class="day" role="heading" aria-level="3">{{ item.label }}</span>
       }@else if(item.type === 'pending'){ @let waiting = item.pending;
-      <div class="msg mine">
+      <div class="msg mine arrived">
         <div class="bubble pending" [class.failed]="!!waiting.failed">
           @if(waiting.text){
           <p class="bubble__text pre">{{ waiting.text }}</p>
@@ -462,7 +462,7 @@
         }
       </div>
       }@else{ @let mine = message.senderId === me();
-      <div class="msg" [class.mine]="mine" [class.highlight]="highlighted() === message.id" [attr.id]="'msg-' + message.id">
+      <div class="msg" [class.mine]="mine" [class.arrived]="arrived().has(message.id)" [class.highlight]="highlighted() === message.id" [attr.id]="'msg-' + message.id">
         @if(item.showSender){<span class="msg__sender">{{ message.senderDisplayName }}</span>}
         <span class="sr-only">{{ mine ? 'Tú' : message.senderDisplayName }}:</span>
         @if(message.isDeleted){
@@ -615,7 +615,7 @@
       @if(block(); as reason){
       <p class="readonly"><ion-icon [name]="reason.icon" aria-hidden="true" />{{ reason.text }}</p>
       }@else{
-      <p class="typing" role="status">{{ typingText() }}</p>
+      <p class="typing" role="status">@if(typingText()){<span class="typing__dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ typingText() }}</p>
       @if(editing(); as target){
       <div class="edit-bar">
         <ion-icon name="create-outline" aria-hidden="true" />

@@ -23,6 +23,7 @@ struct PantallaLogin: View {
         _modelo = State(initialValue: modelo)
     }
 
+    @Environment(\.openURL) private var abrirURL
     private var auth: any ServicioAutenticacion { dependencias.autenticacion }
 
     var body: some View {
@@ -31,6 +32,7 @@ struct PantallaLogin: View {
                 SeleccionOficina(
                     oficinas: modelo.oficinas,
                     error: modelo.error,
+                    alAbrirPortal: modelo.ofrecerPortal ? { abrirPortal() } : nil,
                     oficinaEnCurso: oficinaEnCurso,
                     ocupado: modelo.ocupado,
                     alVolver: { modelo.volverAlFormulario() },
@@ -114,10 +116,15 @@ struct PantallaLogin: View {
         if let error = modelo.error {
             Aviso(error)
                 .accessibilityIdentifier("login.error")
+            if modelo.ofrecerPortal { BotonPortalAcceso { abrirPortal() } }
         } else if let aviso = auth.avisoDeCierre {
             // Cierre que la persona no pidió ("Tu sesión venció…"); se quita al volver a entrar
             Aviso(aviso, tipo: .info)
                 .accessibilityIdentifier("login.aviso")
+            if let terminado = auth.accesoTerminado {
+                BotonExportarViajes(ambito: terminado.ambito, variante: .sobreAzul)
+                if terminado.portal { BotonPortalAcceso { abrirPortal() } }
+            }
         }
 
         BotonPrimario(entrando ? "Iniciando sesión…" : "Iniciar sesión", simbolo: "arrow.right.to.line",
@@ -146,6 +153,10 @@ struct PantallaLogin: View {
         TextoVersion()
     }
 
+    private func abrirPortal() {
+        if let url = PortalCliente.login(subdominio: auth.subdominioOficina) { abrirURL(url) }
+    }
+
     private func enviar() {
         foco = nil
         modelo.iniciarSesion(auth)
@@ -163,6 +174,16 @@ struct PantallaLogin: View {
 
     private var mostrandoAlerta: Binding<Bool> {
         Binding(get: { modelo.alerta != nil }, set: { if !$0 { modelo.alerta = nil } })
+    }
+}
+
+/// "Abrir el portal del cliente", bajo un aviso de acceso.
+struct BotonPortalAcceso: View {
+    let accion: () -> Void
+
+    var body: some View {
+        BotonPrimario(TextosAccesoApp.abrirPortal, simbolo: "safari", variante: .sobreAzul, tamano: .pequeno, accion: accion)
+            .accessibilityIdentifier("login.portal")
     }
 }
 

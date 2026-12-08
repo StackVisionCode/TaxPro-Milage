@@ -19,7 +19,7 @@ enum VarianteBoton {
         switch self {
         case .primario: return Paleta.primario
         case .fantasma, .peligro: return Paleta.tarjeta
-        case .suave: return Paleta.fondo
+        case .suave: return Paleta.primarioSuave
         case .sobreAzul: return Color.white.opacity(0.2)
         }
     }
@@ -27,7 +27,8 @@ enum VarianteBoton {
     var texto: Color {
         switch self {
         case .primario, .sobreAzul: return .white
-        case .fantasma, .suave: return Paleta.tinta
+        case .fantasma: return Paleta.tinta
+        case .suave: return Paleta.cieloTinta
         case .peligro: return Paleta.rojo
         }
     }
@@ -207,7 +208,7 @@ struct EstiloBotonVidrio: ButtonStyle {
                 if sobreAzul {
                     etiqueta.vidrioSobreAzul(Capsule(), relleno: configuracion.isPressed ? 0.35 : 0.2, filo: 0.6)
                 } else {
-                    etiqueta.vidrio(Capsule(), relleno: configuracion.isPressed ? 0.8 : 0.5)
+                    etiqueta.vidrio(Capsule(), relleno: configuracion.isPressed ? 0.9 : 0.72)
                 }
             }
             .contentShape(Capsule())

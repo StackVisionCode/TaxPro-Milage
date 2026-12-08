@@ -26,6 +26,11 @@ enum DestinoMas: String, CaseIterable, Hashable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Lo que una notificación pide abrir dentro de Solicitudes.
+enum SolicitudPorAbrir: Hashable {
+    case documento(String), formulario(String)
+}
+
 /// Estado global de la interfaz: qué se muestra (acceso o app), la pestaña activa y la navegación hacia "Más".
 /// En una vista: `@Environment(EstadoApp.self) private var estadoApp`.
 @MainActor @Observable
@@ -41,6 +46,8 @@ final class EstadoApp {
     private(set) var destinoMasApilado = false
     /// Reunión que pidió abrir una notificación: `PantallaReuniones` abre su ficha o su antesala.
     var idReunionPorAbrir: String?
+    /// Solicitud o formulario que pidió abrir una notificación: `PantallaSolicitudes` lo abre y lo deja en nil.
+    var solicitudPorAbrir: SolicitudPorAbrir?
 
     /// Lleva a la pantalla de una notificación ("Abrir"): la conversación, la reunión o la sección del portal.
     func abrir(_ destino: DestinoNotificacion) {
@@ -51,7 +58,13 @@ final class EstadoApp {
         case .reunion(let id):
             idReunionPorAbrir = id
             abrirEnMas(.reuniones)
-        case .formulario, .solicitud, .tarea: abrirEnMas(.solicitudes)
+        case .formulario(let id):
+            solicitudPorAbrir = .formulario(id)
+            abrirEnMas(.solicitudes)
+        case .solicitud(let id):
+            solicitudPorAbrir = id.map { .documento($0) }
+            abrirEnMas(.solicitudes)
+        case .tarea: abrirEnMas(.solicitudes)
         case .cita: abrirEnMas(.calendario)
         case .llamada: abrirEnMas(.llamadas)
         case .documento: abrirEnMas(.documentos)
@@ -105,6 +118,7 @@ final class EstadoApp {
         destinoMas = nil
         destinoMasApilado = false
         idReunionPorAbrir = nil
+        solicitudPorAbrir = nil
     }
 }
 
@@ -130,12 +144,12 @@ struct RaizApp: View {
             case .comprobando:
                 PantallaArranque().transition(.opacity)
             case .sinSesion:
-                PantallaLogin().transition(.opacity)
+                PantallaLogin().transition(.opacity.combined(with: .scale(scale: 1.04)))
             case .conSesion:
-                ContenedorPrincipal().transition(.opacity)
+                ContenedorPrincipal().transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: estadoApp.fase)
+        .animation(.smooth(duration: 0.4), value: estadoApp.fase)
         .onChange(of: estadoApp.fase) { _, fase in
             // Cada sesión nueva empieza en Inicio (los servicios del portal sueltan solos los datos de la cuenta anterior)
             if fase != .conSesion { estadoApp.reiniciarNavegacion() }

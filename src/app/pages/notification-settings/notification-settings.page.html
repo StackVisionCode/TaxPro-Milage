@@ -1,43 +1,60 @@
-<ion-header>
-  <ion-toolbar color="primary">
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/settings" [text]="t('back')"></ion-back-button>
-    </ion-buttons>
-    <ion-title>{{ t('title') }}</ion-title>
-  </ion-toolbar>
-</ion-header>
+<ion-content class="v2-content" [fullscreen]="true">
+  <div class="v2-page v2-page--tabs">
+    <header class="notice-header">
+      <a class="v2-glass-btn" routerLink="/tabs/settings" [attr.aria-label]="t('back')">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      </a>
+      <div class="v2-header__text">
+        <h1 class="v2-title">{{ t('title') }}</h1>
+        <p class="v2-subtitle">{{ t('intro') }}</p>
+      </div>
+    </header>
 
-<ion-content class="ion-padding">
-  <p>{{ t('intro') }}</p>
-
-  @switch (state()) {
-    @case ('loading') {
-      <ion-spinner name="crescent"></ion-spinner>
-    }
-    @case ('error') {
-      <p>{{ t('loadFailed') }}</p>
-      <ion-button fill="outline" (click)="load()">{{ t('retry') }}</ion-button>
-    }
-    @default {
-      @for (group of groups(); track group.category) {
-        <ion-list lines="full">
-          <ion-list-header>{{ t(group.titleKey) }}</ion-list-header>
-          <p class="ion-padding-horizontal">{{ t(group.hintKey) }}</p>
-          @for (cell of group.cells; track cell.channel) {
-            <ion-item>
-              <ion-toggle
-                [checked]="cell.enabled"
-                [disabled]="cell.locked"
-                [attr.data-pref]="cell.category + ':' + cell.channel"
-                (ionChange)="toggle(cell, $event)"
-              >{{ channelLabel(cell.channel) }}</ion-toggle>
-            </ion-item>
-          }
-          @if (group.category === 'Promotions' && blocked()) {
-            <p class="ion-padding-horizontal" role="alert">{{ t('blocked') }}</p>
-          }
-        </ion-list>
+    @switch (state()) {
+      @case ('loading') {
+        <div class="notice-loading" role="status" [attr.aria-label]="t('loading')">
+          <app-infinity-loader [size]="64" aria-hidden="true" />
+        </div>
+      }
+      @case ('error') {
+        <p class="v2-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon><span>{{ t('loadFailed') }}</span>
+        </p>
+        <button type="button" class="v2-btn v2-btn--ghost v2-btn--sm" (click)="load()">{{ t('retry') }}</button>
+      }
+      @default {
+        @for (group of groups(); track group.category) {
+          <section class="v2-section">
+            <h2 class="v2-section-title">{{ t(group.titleKey) }}</h2>
+            <p class="notice-hint">{{ t(group.hintKey) }}</p>
+            <div class="v2-list-card">
+              @for (cell of group.cells; track cell.channel) {
+                <div class="v2-row">
+                  <span class="v2-tile neutral" aria-hidden="true">
+                    <ion-icon [name]="cell.channel === 'Push' ? 'notifications-outline' : 'chatbubble-outline'"></ion-icon>
+                  </span>
+                  <div class="v2-row__body">
+                    <span class="notice-label">{{ channelLabel(cell.channel) }}</span>
+                  </div>
+                  <ion-toggle
+                    class="v2-toggle"
+                    [checked]="cell.enabled"
+                    [disabled]="cell.locked"
+                    [attr.data-pref]="cell.category + ':' + cell.channel"
+                    [attr.aria-label]="t(group.titleKey) + ': ' + channelLabel(cell.channel)"
+                    (ionChange)="toggle(cell, $event)"
+                  ></ion-toggle>
+                </div>
+              }
+            </div>
+            @if (group.category === 'Promotions' && blocked()) {
+              <p class="v2-banner" role="alert">
+                <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon><span>{{ t('blocked') }}</span>
+              </p>
+            }
+          </section>
+        }
       }
     }
-  }
+  </div>
 </ion-content>

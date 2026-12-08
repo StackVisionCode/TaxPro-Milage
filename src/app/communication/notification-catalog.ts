@@ -18,25 +18,40 @@ function value(n: AppNotice, key: string): string | null {
   return raw ? String(raw) : null;
 }
 
+/** El id va en la ruta: si no tiene forma de id se abre la lista. */
+function requestRoute(base: string, id: string | null): NoticeTarget {
+  return { kind: 'route', path: id && /^[\w-]+$/.test(id) ? base + id : '/portal/requests', section: 'Solicitudes' };
+}
+
+/** Datos de un aviso del teléfono (push o local) que apuntan a una solicitud o formulario → su ruta; si no, null. */
+export function pushRequestPath(data: Record<string, unknown>): string | null {
+  const text = (key: string) => (typeof data[key] === 'string' ? (data[key] as string) : '');
+  if (!['form_request', 'client_form', 'client_request'].includes(text('resourceType').toLowerCase())) return null;
+  const target = noticeTarget({
+    kind: '',
+    resourceType: text('resourceType'),
+    resourceId: text('resourceId'),
+    resourceContext: { requestId: text('requestId'), formRequestId: text('formRequestId') },
+    metadata: {},
+  } as unknown as AppNotice);
+  return target?.kind === 'route' ? target.path : null;
+}
+
 /** Destino de la notificación, o null si no se puede abrir nada desde la app. */
 export function noticeTarget(n: AppNotice): NoticeTarget | null {
   const id = n.resourceId || null;
   // Aviso de campaña: su acción es una lista cerrada (hoy solo el chat).
   if (campaignActionButton(n, 'es')?.section === 'chat') return { kind: 'conversation', id: null };
   switch ((n.resourceType ?? '').toLowerCase()) {
+    // Directo al formulario o a la solicitud, donde se sube el documento.
     case 'form_request':
     case 'client_form':
+      return requestRoute('/portal/requests/forms/', value(n, 'requestId') ?? value(n, 'formRequestId') ?? id);
     case 'client_request':
+      return requestRoute('/portal/requests/', value(n, 'requestId') ?? id);
     case 'task':
-    case 'reminder': {
-      const requestId = value(n, 'requestId') ?? value(n, 'formRequestId') ?? value(n, 'taskId') ?? id;
-      return {
-        kind: 'route',
-        path: '/portal/requests',
-        section: 'Solicitudes',
-        ...(requestId ? { query: { requestId } } : {}),
-      };
-    }
+    case 'reminder':
+      return requestRoute('/portal/requests/', null);
     case 'meeting':
       return { kind: 'meeting', id: value(n, 'meetingId') ?? id };
     case 'appointment': {

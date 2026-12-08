@@ -42,13 +42,6 @@
   <div class="trk-top">
     <app-access-banner class="trk-access-banner"></app-access-banner>
 
-    @if (!trackingState()?.isTracking) {
-    <div class="trk-heading">
-      <p class="trk-heading__sub">Listo para salir</p>
-      <h1 class="trk-heading__title">¿A dónde vas hoy?</h1>
-    </div>
-    }
-
     @if (trackingState()?.isTracking) {
     <div class="trk-heading">
       <h1 class="trk-heading__title trk-heading__title--active">

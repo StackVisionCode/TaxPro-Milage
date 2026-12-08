@@ -37,6 +37,8 @@ final class ColaViajes {
         var operations: [Operacion]
         var ack: ViajeMovil?
         var local: Viaje?
+        /// Rechazo comercial de Mobile: la operación se conserva y la cola sigue con los demás viajes.
+        var held: RechazoAcceso? = nil
     }
 
     struct Diario: Codable {
@@ -46,6 +48,8 @@ final class ColaViajes {
 
     /// Operaciones que faltan por confirmar en la cuenta activa.
     private(set) var pendientes = 0
+    /// Viajes con algo por confirmar en la cuenta activa.
+    private(set) var viajesSinSincronizar = 0
     /// Último error de sincronización; nil cuando la cola quedó vacía.
     private(set) var error: String?
 
@@ -62,7 +66,13 @@ final class ColaViajes {
         self.sesion = sesion
         self.almacen = almacen
         sesion.alCambiar { [weak self] token in
-            if token != nil { self?.programar() } else { self?.pendientes = 0 }
+            if token != nil {
+                self?.programar()
+            } else {
+                self?.pendientes = 0
+                self?.viajesSinSincronizar = 0
+                self?.error = nil
+            }
         }
         // Al recuperar la red
         monitor.pathUpdateHandler = { [weak self] camino in
@@ -105,7 +115,10 @@ final class ColaViajes {
             throw ErrorApp.mensaje("No se pudo guardar la cola de recorridos.")
         }
         almacen.escribir(ClavesAlmacen.cola(ambito), texto)
-        if mismaCuenta(ambito) { pendientes = diario.trips.values.reduce(0) { $0 + $1.operations.count } }
+        if mismaCuenta(ambito) {
+            pendientes = diario.trips.values.reduce(0) { $0 + $1.operations.count }
+            viajesSinSincronizar = diario.trips.values.filter { !$0.operations.isEmpty }.count
+        }
     }
 
     private func programar() {
@@ -239,6 +252,10 @@ final class ColaViajes {
         diario.trips[dto.clientTripId] = viaje
         try guardar(ambito, diario)
         try await vaciar()
+        // Apartado por falta de acceso: el cambio sigue en cola, no está hecho
+        if let apartado = try leer(ambito).trips[dto.clientTripId], !apartado.operations.isEmpty, let rechazo = apartado.held {
+            throw ErrorApp.mensaje(rechazo.mensaje)
+        }
         return try ultimo(dto.clientTripId)
     }
 
@@ -250,6 +267,20 @@ final class ColaViajes {
     /// Recorridos terminados en el iPhone que el servidor aún no confirma.
     func viajesPendientes() throws -> [Viaje] {
         try leer(try ambito()).trips.values.filter { !$0.operations.isEmpty }.compactMap(\.local)
+    }
+
+    /// Lo pendiente de una cuenta (la activa por defecto), para exportar. Solo lee.
+    func porExportar(ambito: String? = nil) throws -> [ViajePorExportar] {
+        guard let ambito = ambito ?? sesion.ambitoActual else { return [] }
+        return try leer(ambito).trips.values.filter { !$0.operations.isEmpty }.map { v in
+            let inicio = v.operations.first { $0.kind == .start }?.body
+            let proposito = v.local?.purpose ?? v.ack?.purpose ?? inicio?["purpose"]?.comoTexto.flatMap(PropositoViaje.init(rawValue:))
+            return ViajePorExportar(
+                inicio: v.local?.startTime ?? v.ack?.startTime ?? inicio?["startedAt"]?.comoTexto.flatMap { FechasAPI.fecha($0) }
+                    ?? FechasAPI.fecha(ms: v.observedAt),
+                vehiculo: v.ack?.vehiclePlate ?? v.vehicleId, proposito: proposito?.etiqueta ?? "",
+                millas: v.local?.distanceMiles ?? v.ack?.distanceMiles, notas: v.local?.notes ?? v.ack?.notes ?? "")
+        }.sorted { $0.inicio < $1.inicio }
     }
 
     /// Estado al que llegará el recorrido cuando se vacíe la cola.
@@ -273,37 +304,34 @@ final class ColaViajes {
     }
 
     private func drenar(_ ambito: String) async throws {
+        // Viajes apartados en esta pasada; se reintentan en la siguiente (reconexión, regreso a la app, sesión nueva)
+        var apartados: Set<String> = []
+        var rechazo: RechazoAcceso?
         while mismaCuenta(ambito) {
             let diario = try leer(ambito)
             try guardar(ambito, diario)
             // El diccionario no tiene orden: se toma primero el recorrido más antiguo
-            guard let viaje = diario.trips.values.filter({ !$0.operations.isEmpty })
+            guard let viaje = diario.trips.values.filter({ !$0.operations.isEmpty && !apartados.contains($0.clientTripId) })
                 .min(by: { ($0.observedAt, $0.clientTripId) < ($1.observedAt, $1.clientTripId) }),
                   let op = viaje.operations.first else {
-                error = nil
+                error = rechazo?.mensaje
                 return
             }
             guard mismaCuenta(ambito) else { return }
 
-            var respuesta: ViajeMovil?
-            let rutaViaje = "\(Entorno.Rutas.viajes)/\(Self.segmento(viaje.serverId ?? ""))"
-            if op.kind == .start {
-                respuesta = try await api.pedir(.post, Entorno.Rutas.viajes, cuerpo: op.body)
-            } else {
-                guard viaje.serverId != nil else { throw ErrorApp.mensaje("El servidor no confirmó el inicio del recorrido.") }
-                switch op.kind {
-                case .delete:
-                    try await api.enviar(.delete, rutaViaje, consulta: [
-                        "sequence": op.body["sequence"]?.comoTexto ?? "",
-                        "observedAt": op.body["observedAt"]?.comoTexto ?? "",
-                    ])
-                case .edit:
-                    respuesta = try await api.pedir(.patch, rutaViaje, cuerpo: op.body)
-                case .tracking:
-                    respuesta = try await api.pedir(.put, "\(rutaViaje)/tracking", cuerpo: op.body)
-                default:
-                    respuesta = try await api.pedir(.post, "\(rutaViaje)/\(op.kind.rawValue)", cuerpo: op.body)
+            let respuesta: ViajeMovil?
+            do {
+                respuesta = try await mandar(viaje, op)
+            } catch {
+                guard let rechazado = RechazoAcceso(error) else { throw error }
+                rechazo = rechazado
+                apartados.insert(viaje.clientTripId)
+                var actual = try leer(ambito)
+                if actual.trips[viaje.clientTripId]?.operations.first == op {
+                    actual.trips[viaje.clientTripId]?.held = rechazado
+                    try guardar(ambito, actual)
                 }
+                continue
             }
 
             // Aunque la sesión se haya cerrado durante la petición, la confirmación va a la cola de la cuenta original
@@ -315,11 +343,29 @@ final class ColaViajes {
                 enCola.serverId = respuesta.id
                 enCola.ack = respuesta
             }
+            enCola.held = nil
             enCola.operations.removeFirst()
             if enCola.operations.isEmpty { enCola.local = nil }
             actual.trips[viaje.clientTripId] = op.kind == .delete ? nil : enCola
             try guardar(ambito, actual)
             if let respuesta, mismaCuenta(ambito) { for bloque in confirmaciones { bloque(respuesta) } }
+        }
+    }
+
+    private func mandar(_ viaje: ViajeEnCola, _ op: Operacion) async throws -> ViajeMovil? {
+        if op.kind == .start { return try await api.pedir(.post, Entorno.Rutas.viajes, cuerpo: op.body) as ViajeMovil }
+        guard let idServidor = viaje.serverId else { throw ErrorApp.mensaje("El servidor no confirmó el inicio del recorrido.") }
+        let ruta = "\(Entorno.Rutas.viajes)/\(Self.segmento(idServidor))"
+        switch op.kind {
+        case .delete:
+            try await api.enviar(.delete, ruta, consulta: [
+                "sequence": op.body["sequence"]?.comoTexto ?? "",
+                "observedAt": op.body["observedAt"]?.comoTexto ?? "",
+            ])
+            return nil
+        case .edit: return try await api.pedir(.patch, ruta, cuerpo: op.body) as ViajeMovil
+        case .tracking: return try await api.pedir(.put, "\(ruta)/tracking", cuerpo: op.body) as ViajeMovil
+        default: return try await api.pedir(.post, "\(ruta)/\(op.kind.rawValue)", cuerpo: op.body) as ViajeMovil
         }
     }
 

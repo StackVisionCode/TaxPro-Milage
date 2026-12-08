@@ -29,22 +29,28 @@ struct ClaimsToken: Equatable {
 final class SesionCliente {
     private static let cuentaAcceso = "customer_auth_token"
     private static let cuentaRenovacion = "customer_refresh_token"
+    private static let cuentaVence = "customer_session_expires_at"
 
     @ObservationIgnored private let secretos: AlmacenSecretos
     @ObservationIgnored private var observadores: [(String?) -> Void] = []
 
     private(set) var tokenAcceso: String?
     private(set) var tokenRenovacion: String?
+    /// Fin absoluto de la sesión móvil (90 días), en ISO 8601; nil si Auth no lo informó.
+    private(set) var vence: String?
 
     init(secretos: AlmacenSecretos = Llavero()) {
         self.secretos = secretos
         tokenAcceso = secretos.leer(Self.cuentaAcceso)
         tokenRenovacion = secretos.leer(Self.cuentaRenovacion)
+        vence = secretos.leer(Self.cuentaVence)
     }
 
     // MARK: Tokens
 
-    func guardar(acceso: String, renovacion: String) {
+    func guardar(acceso: String, renovacion: String, vence: String? = nil) {
+        secretos.guardar(vence, cuenta: Self.cuentaVence)
+        self.vence = vence
         secretos.guardar(acceso, cuenta: Self.cuentaAcceso)
         secretos.guardar(renovacion, cuenta: Self.cuentaRenovacion)
         tokenAcceso = acceso
@@ -53,6 +59,8 @@ final class SesionCliente {
     }
 
     func borrar() {
+        secretos.guardar(nil, cuenta: Self.cuentaVence)
+        vence = nil
         secretos.guardar(nil, cuenta: Self.cuentaAcceso)
         secretos.guardar(nil, cuenta: Self.cuentaRenovacion)
         tokenAcceso = nil

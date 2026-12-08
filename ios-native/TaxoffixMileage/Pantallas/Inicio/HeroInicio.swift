@@ -93,7 +93,7 @@ struct BarraSuperiorInicio: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Paleta.tinta)
                 .frame(width: Medidas.tactil, height: Medidas.tactil)
-                .vidrio(Circle(), relleno: 0.4, filo: 0.6)
+                .vidrio(Circle(), relleno: 0.75, filo: 0.9)
                 .overlay(alignment: .topTrailing) {
                     if avisosSinLeer > 0 {
                         Circle()
@@ -196,7 +196,7 @@ struct TarjetaCarruselInicio<Contenido: View>: View {
                     }
                 }
                 .clipShape(forma)
-                .vidrio(forma, relleno: 0.45, filo: 0.7, sombra: true)
+                .vidrio(forma, relleno: 0.72, filo: 0.9, sombra: true)
                 .contentShape(forma)
         }
         .buttonStyle(EstiloPresionable())

@@ -401,6 +401,25 @@ export const PAGE_STYLES = `
     align-self: flex-end;
     align-items: flex-end;
   }
+  .msg.arrived {
+    transform-origin: 0 100%;
+    animation: msg-in 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  }
+  .msg.mine.arrived {
+    transform-origin: 100% 100%;
+  }
+  @keyframes msg-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px) scale(0.7);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .msg.arrived,
+    .typing__dots i {
+      animation: none !important;
+    }
+  }
   .msg.highlight {
     background: var(--v2-primary-soft);
   }
@@ -712,6 +731,36 @@ export const PAGE_STYLES = `
     padding: 0 6px;
     font-size: 12px;
     color: var(--v2-muted);
+  }
+  .typing__dots {
+    display: inline-flex;
+    gap: 4px;
+    margin-right: 8px;
+  }
+  .typing__dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--v2-primary);
+    animation: typing-dot 1.1s ease-in-out infinite;
+  }
+  .typing__dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .typing__dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes typing-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: none;
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-4px);
+    }
   }
   .typing:empty {
     display: none;

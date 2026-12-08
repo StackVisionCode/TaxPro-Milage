@@ -11,12 +11,12 @@ extension View {
     /// ```
     /// - Parameters:
     ///   - forma: forma de la superficie (`Capsule()`, `Circle()`, `RoundedRectangle(...)`).
-    ///   - relleno: opacidad del blanco sobre el desenfoque (0.5 en tarjetas y botones, 0.7 en píldoras).
+    ///   - relleno: opacidad del blanco sobre el desenfoque (0.72 por defecto: blanco, no gris, sobre el cielo).
     ///   - filo: opacidad de la línea blanca de 1 pt del borde.
     ///   - sombra: añade la sombra suave azulada de las tarjetas de vidrio.
     func vidrio<Forma: InsettableShape>(
         _ forma: Forma,
-        relleno: Double = 0.5,
+        relleno: Double = 0.72,
         filo: Double = 0.8,
         sombra: Bool = false
     ) -> some View {

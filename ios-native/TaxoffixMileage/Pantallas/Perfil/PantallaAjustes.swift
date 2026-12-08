@@ -13,6 +13,7 @@ struct PantallaAjustes: View {
     @State private var mostrarFinanciero = false
     @State private var mostrarPersonalizacion = false
     @State private var mostrarEnlaces = false
+    @State private var mostrarNotificaciones = false
     @State private var mostrarCambioCuenta = false
     @State private var mostrarSoporte = false
 
@@ -21,7 +22,7 @@ struct PantallaAjustes: View {
     // MARK: Contenido (mismo orden que `sections` en la app híbrida)
 
     private enum Accion: String {
-        case cuenta, financiero, personalizacion, enlaces, cambiarCuenta, faq, soporte, actualizaciones
+        case cuenta, financiero, personalizacion, enlaces, notificaciones, cambiarCuenta, faq, soporte, actualizaciones
     }
 
     private struct Elemento: Identifiable {
@@ -44,6 +45,7 @@ struct PantallaAjustes: View {
             Elemento(simbolo: "creditcard", titulo: "Financiero", accion: .financiero),
             Elemento(simbolo: "paintpalette", titulo: "Personalización", accion: .personalizacion),
             Elemento(simbolo: "link", titulo: "Enlaces", accion: .enlaces),
+            Elemento(simbolo: "bell", titulo: "Notificaciones", accion: .notificaciones),
         ]),
         Seccion(titulo: "Gestión de Cuenta", insignia: "Nuevo", elementos: [
             Elemento(simbolo: "person.2", titulo: "Cambiar Cuenta", accion: .cambiarCuenta),
@@ -137,6 +139,7 @@ struct PantallaAjustes: View {
         } message: {
             Text("¿Cómo deseas contactarnos?")
         }
+        .navigationDestination(isPresented: $mostrarNotificaciones) { PantallaAjustesNotificaciones().cubreBarraPestanas() }
         .sheet(isPresented: $mostrarPersonalizacion) {
             HojaPersonalizacion { aviso = AvisoFlotantePerfil("Configuración guardada", tono: .neutro) }
         }
@@ -170,6 +173,7 @@ struct PantallaAjustes: View {
         case .financiero: mostrarFinanciero = true
         case .personalizacion: mostrarPersonalizacion = true
         case .enlaces: mostrarEnlaces = true
+        case .notificaciones: mostrarNotificaciones = true
         case .cambiarCuenta: mostrarCambioCuenta = true
         case .faq: abrir(Soporte.faq)
         case .soporte: mostrarSoporte = true

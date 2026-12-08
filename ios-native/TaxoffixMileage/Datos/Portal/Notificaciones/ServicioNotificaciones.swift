@@ -37,6 +37,10 @@ protocol ServicioNotificaciones: AnyObject, Observable {
     func marcarNoLeidas(_ ids: Set<String>) async throws
     func marcarTodasLeidas() async throws
     func eliminar(_ ids: Set<String>) async throws
+
+    /// Qué avisos quiere recibir la persona (la misma API que el portal).
+    func preferencias() async throws -> [PreferenciaAviso]
+    func guardar(_ preferencia: PreferenciaAviso, activa: Bool) async throws
 }
 
 extension ServicioNotificaciones {
@@ -48,6 +52,7 @@ extension ServicioNotificaciones {
 @MainActor @Observable
 final class ServicioNotificacionesAPI: ServicioNotificaciones {
     private static let base = "/communication/notifications"
+    private static let rutaPreferencias = "/notifications/preferences"
     private static let tamano = 20
 
     private(set) var notificaciones: [Notificacion] = []
@@ -207,6 +212,14 @@ final class ServicioNotificacionesAPI: ServicioNotificaciones {
     }
 
     /// Cambio optimista + operación en lote; si falla se deshace y se vuelve a pedir el contador.
+    func preferencias() async throws -> [PreferenciaAviso] { try await api.pedir(.get, Self.rutaPreferencias) }
+
+    func guardar(_ preferencia: PreferenciaAviso, activa: Bool) async throws {
+        try await api.enviar(.put, Self.rutaPreferencias, cuerpo: ValorJSON.objeto([
+            "category": .texto(preferencia.category), "channel": .texto(preferencia.channel), "enabled": .booleano(activa),
+        ]))
+    }
+
     private func enLote(_ operacion: String, _ ids: Set<String>, cambio: (inout [Notificacion]) -> Void) async throws {
         guard !ids.isEmpty, !operando else { return }
         operando = true
@@ -323,6 +336,15 @@ final class ServicioNotificacionesMuestra: ServicioNotificaciones {
     private(set) var operando = false
 
     @ObservationIgnored private var todas: [Notificacion] = []
+    @ObservationIgnored private var filasPreferencias = [
+        PreferenciaAviso(category: "OfficeUpdates", channel: "InApp", enabled: true),
+        PreferenciaAviso(category: "Promotions", channel: "InApp", enabled: false),
+    ]
+
+    func preferencias() async throws -> [PreferenciaAviso] { filasPreferencias }
+    func guardar(_ preferencia: PreferenciaAviso, activa: Bool) async throws {
+        if let i = filasPreferencias.firstIndex(where: { $0.id == preferencia.id }) { filasPreferencias[i].enabled = activa }
+    }
 
     init() {
         let ahora = Date.now

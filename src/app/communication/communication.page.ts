@@ -210,6 +210,8 @@ export class CommunicationPage implements OnDestroy {
   readonly archived = signal(false);
   readonly editPolicy = signal<ChatEditPolicy | null>(null);
   readonly reactionPolicy = signal<ChatReactionPolicy | null>(null);
+  /** Mensajes ajenos llegados con el hilo abierto: entran animados. */
+  readonly arrived = signal<ReadonlySet<string>>(new Set());
   readonly typingNames = signal<string[]>([]);
   readonly recordingNames = signal<string[]>([]);
   readonly highlighted = signal<string | null>(null);
@@ -1191,6 +1193,7 @@ export class CommunicationPage implements OnDestroy {
     const visible = document.visibilityState === 'visible';
     const known = this.messages().some((x) => x.id === m.id);
     if (this.selected()?.id === m.conversationId) {
+      if (!mine && !known) this.arrived.set(new Set([m.id]));
       this.messages.update((rows) => this.merge(rows, [m]));
       if (!mine) this.clearActivityOf(m.senderDisplayName, 'typing');
     }

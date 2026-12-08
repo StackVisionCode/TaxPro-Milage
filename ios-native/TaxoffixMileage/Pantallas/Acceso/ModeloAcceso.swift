@@ -33,6 +33,8 @@ final class ModeloAcceso {
     private(set) var operacion: Operacion?
     /// Error general, en la banda sobre el botón.
     private(set) var error: String?
+    /// El error es por acceso y la oficina ofrece el portal web: se muestra "Abrir el portal del cliente".
+    private(set) var ofrecerPortal = false
 
     // Elección de oficina
     private(set) var eligiendoOficina = false
@@ -106,12 +108,20 @@ final class ModeloAcceso {
     /// Toque en una oficina: si exige verificación en dos pasos, primero se pide el código.
     func elegir(_ oficina: OficinaCliente, _ auth: any ServicioAutenticacion) {
         guard referencia != nil, !ocupado else { return }
+        // Sin acceso: se explica el motivo sin pedir el código
+        guard oficina.seleccionable else { return explicarSinAcceso(oficina, auth) }
         if oficina.mfaRequired {
             codigoMFA = ""
             oficinaConMFA = oficina
             return
         }
         completar(oficina, codigo: nil, auth)
+    }
+
+    private func explicarSinAcceso(_ oficina: OficinaCliente, _ auth: any ServicioAutenticacion) {
+        auth.subdominioOficina = oficina.subdomain
+        ofrecerPortal = oficina.ofrecePortal
+        mostrarError(oficina.motivoSinAcceso)
     }
 
     var codigoMFAListo: Bool { !codigoMFA.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -136,6 +146,7 @@ final class ModeloAcceso {
         oficinas = []
         referencia = nil
         error = nil
+        ofrecerPortal = false
     }
 
     // MARK: Sesión activa en otro dispositivo
@@ -160,6 +171,7 @@ final class ModeloAcceso {
         }
         operacion = .biometria
         error = nil
+        ofrecerPortal = false
         Task {
             do {
                 // Si entra, la raíz cambia sola de pantalla
@@ -180,8 +192,8 @@ final class ModeloAcceso {
 
     private func avisarCredencialesVencidas() {
         alerta = AlertaInformativa(
-            titulo: "Sesión expirada",
-            mensaje: "Tu sesión guardada ha expirado. Por favor, inicia sesión con tu correo y contraseña para actualizar tus credenciales biométricas.")
+            titulo: "Sesión terminada",
+            mensaje: "El inicio rápido se desactivó porque tu sesión terminó. Inicia sesión con tu contraseña para volver a activarlo.")
     }
 
     // MARK: Pasos comunes
@@ -191,6 +203,7 @@ final class ModeloAcceso {
         guard !ocupado else { return }
         operacion = nueva
         error = nil
+        ofrecerPortal = false
         auth.descartarAvisoDeCierre()
         Task {
             do {
@@ -203,20 +216,23 @@ final class ModeloAcceso {
                     operacion = nil
                 } else {
                     operacion = nil
-                    aplicar(resultado)
+                    aplicar(resultado, auth)
                 }
             } catch let fallo {
                 operacion = nil
+                ofrecerPortal = (fallo as? ErrorAPI).map { $0.codigo == ErrorAPI.appNoIncluida && $0.ofrecePortal } ?? false
                 mostrarError(Self.mensaje(fallo, porDefecto: porDefecto, auth))
             }
         }
     }
 
-    private func aplicar(_ resultado: ResultadoLogin) {
+    private func aplicar(_ resultado: ResultadoLogin, _ auth: any ServicioAutenticacion) {
         switch resultado {
         case .sesionIniciada:
             break
         case .elegirOficina(let nuevaReferencia, let lista):
+            // Una sola oficina sin acceso: el motivo directo, sin selector
+            if lista.count == 1, let unica = lista.first, !unica.seleccionable { return explicarSinAcceso(unica, auth) }
             referencia = nuevaReferencia
             oficinas = lista
             eligiendoOficina = true

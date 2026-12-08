@@ -41,7 +41,7 @@ enum PestanaPrincipal: String, CaseIterable, Identifiable, ElementoPestana {
 
 /// Barra inferior propia ("V2/TabBar"): blanca, esquinas superiores de 28 pt y una sombra tenue hacia arriba;
 /// icono de contorno de 24 pt + etiqueta de 11 pt seminegrita. Inactiva en #7C828E, activa en tinta
-/// (mismo icono, nunca relleno). Respeta el área segura inferior.
+/// (mismo icono, nunca relleno) sobre una píldora azul suave que se desliza al cambiar. Respeta el área segura inferior.
 ///
 /// ```swift
 /// @State private var pestana = PestanaPrincipal.inicio
@@ -57,6 +57,9 @@ struct BarraPestanas<Pestana: ElementoPestana>: View {
     @Binding private var seleccion: Pestana
     private let insignias: [Pestana: Int]
     private let alRepetir: ((Pestana) -> Void)?
+
+    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
+    @Namespace private var espacio
 
     /// - Parameters:
     ///   - pestanas: pestañas en orden (máximo recomendado: 5).
@@ -93,6 +96,8 @@ struct BarraPestanas<Pestana: ElementoPestana>: View {
         }
         // Las etiquetas no crecen sin límite: la barra tiene un alto contenido.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .animation(reducirMovimiento ? nil : .spring(duration: 0.38, bounce: 0.22), value: seleccion)
+        .sensoryFeedback(.selection, trigger: seleccion)
         .accessibilityElement(children: .contain)
     }
 
@@ -112,6 +117,16 @@ struct BarraPestanas<Pestana: ElementoPestana>: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 24, height: 24)
+                    .scaleEffect(activa ? 1.08 : 1)
+                    // Píldora suave que se desliza hasta la pestaña activa
+                    .background {
+                        if activa {
+                            Capsule()
+                                .fill(Paleta.primarioSuave)
+                                .frame(width: 54, height: 32)
+                                .matchedGeometryEffect(id: "activa", in: espacio)
+                        }
+                    }
                     .overlay(alignment: .topTrailing) {
                         if cuenta > 0 {
                             Text(cuenta > 99 ? "99+" : "\(cuenta)")

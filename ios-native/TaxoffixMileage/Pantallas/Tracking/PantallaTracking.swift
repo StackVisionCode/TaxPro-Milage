@@ -125,6 +125,10 @@ struct PantallaTracking: View {
             posicion: (estado.currentPosition ?? rutaFinal.last ?? posicionInicial)?.coordenada,
             // Con un recorrido registrándose manda la posición del servicio; si no, la del sistema
             puntoDelSistema: !dependencias.esMuestra && tracking.permiso.concedido && !estado.registrando)
+            // El margen que el contenedor reserva para las listas subiría el logo de Mapas
+            .contentMargins(.bottom, 0, for: .scrollContent)
+            // En recorrido el logo de Mapas queda entre el velocímetro y el botón de centrar, sin que lo tapen
+            .safeAreaPadding(.horizontal, estado.isTracking ? 82 : 0)
     }
 
     @ViewBuilder
@@ -151,14 +155,9 @@ struct PantallaTracking: View {
                 FranjaRecorridoTracking(estado: estado, subtitulo: subtitulo(estado),
                                         deduccion: textoDeduccion(millas: estado.currentDistance),
                                         hayTarifa: tarifa?.mileageRate != nil)
-            } else {
-                TarjetaSuperiorInicioTracking()
             }
-            let pendientes = dependencias.viajes.operacionesPendientes
-            if pendientes > 0 {
-                Aviso(TextosTracking.sincronizacionPendiente(pendientes, error: dependencias.viajes.errorSincronizacion),
-                      tipo: .info, simbolo: "arrow.triangle.2.circlepath")
-            }
+            // Con el error del mapa a la vista lo taparía; Inicio muestra los mismos avisos
+            if errorMapa == nil || estado.isTracking { AvisoAccesoApp(conExportar: !estado.isTracking, breve: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -182,14 +181,6 @@ struct PantallaTracking: View {
     @ViewBuilder
     private func panelInferior(_ estado: EstadoTracking) -> some View {
         if estado.isTracking {
-            VStack(spacing: 12) {
-                // Sobre el mapa, como en una app de mapas: velocímetro a la izquierda y centrar a la derecha
-                HStack(alignment: .bottom) {
-                    VelocimetroTracking(mph: estado.isPaused ? 0 : estado.currentSpeed)
-                    Spacer(minLength: 0)
-                    botonCentrar
-                }
-                .padding(.horizontal, 16)
                 BarraRecorridoTracking(
                     estado: estado,
                     finalizando: finalizando,
@@ -197,13 +188,23 @@ struct PantallaTracking: View {
                     pausar: { Task { await pausar() } },
                     reanudar: { Task { await reanudar() } },
                     finalizar: { confirmandoFin = true })
-            }
+                // Sobre el mapa, como en una app de mapas: velocímetro a la izquierda y centrar a la derecha
+                .overlay(alignment: .top) {
+                    HStack(alignment: .bottom) {
+                        VelocimetroTracking(mph: estado.isPaused ? 0 : estado.currentSpeed)
+                        Spacer(minLength: 0)
+                        botonCentrar
+                    }
+                    .padding(.horizontal, 16)
+                    .alignmentGuide(.top) { $0[.bottom] + 12 }
+                }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
-            VStack(alignment: .trailing, spacing: 12) {
-                botonCentrar.padding(.trailing, 16)
-                HojaInicioTracking(proposito: $propositoElegido, iniciando: iniciando) { Task { await iniciar() } }
-            }
+            // Fuera del alto del panel: así el logo de Mapas baja hasta su borde
+            HojaInicioTracking(proposito: $propositoElegido, iniciando: iniciando) { Task { await iniciar() } }
+                .overlay(alignment: .topTrailing) {
+                    botonCentrar.padding(.trailing, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
+                }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -327,6 +328,11 @@ struct PantallaTracking: View {
             return
         }
         guard !iniciando, !tracking.estado.isTracking else { return }
+        // En gracia o sin acceso no se inician viajes nuevos; lo ya grabado sigue sincronizando
+        if let bloqueo = dependencias.autenticacion.acceso?.bloqueoDeViajes {
+            mostrar(bloqueo, .advertencia)
+            return
+        }
         iniciando = true
         defer { iniciando = false }
         do {
@@ -336,7 +342,7 @@ struct PantallaTracking: View {
             rutaFinal = []
             mostrar(TextosTracking.iniciado, .exito)
         } catch {
-            mostrar(MensajesError.general(error, porDefecto: TextosTracking.errorIniciar), .error)
+            mostrar(RechazoAcceso(error)?.mensaje ?? MensajesError.general(error, porDefecto: TextosTracking.errorIniciar), .error)
         }
     }
 

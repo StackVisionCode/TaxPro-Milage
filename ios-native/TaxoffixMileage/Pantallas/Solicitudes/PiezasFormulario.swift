@@ -262,7 +262,7 @@ struct TarjetaConsentimientoFormulario: View {
                     .accessibilityAddTraits(.isHeader)
                 TextoEnriquecidoFormulario(documento: consentimiento.body)
                     .padding(14)
-                    .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+                    .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
                 if let texto = consentimiento.acceptanceText, !texto.isEmpty {
                     Text(texto).font(.detalleFuerte).foregroundStyle(Paleta.tinta).fixedSize(horizontal: false, vertical: true)
                 }
@@ -332,7 +332,7 @@ struct TarjetaConflictosFormulario: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(elegida ? Paleta.primarioSuave : Paleta.fondo,
+            .background(elegida ? Paleta.primarioSuave : Paleta.azulNeutro,
                         in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous)

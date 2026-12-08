@@ -30,9 +30,9 @@ struct PantallaDetalleViaje: View {
     @State private var compartido: TextoCompartidoViaje?
     @State private var aviso: AvisoFlotanteViaje?
 
-    private static let altoMapa: CGFloat = 380
-    /// Cuánto se monta el resumen sobre el borde inferior del mapa.
-    private static let solape: CGFloat = 92
+    private static let altoMapa: CGFloat = 340
+    /// Cuánto se monta la hoja redondeada sobre el borde inferior del mapa.
+    private static let solape: CGFloat = Medidas.radioHoja
     /// Orden del selector de propósito de la app híbrida.
     private static let propositos: [PropositoViaje] = [.negocios, .medico, .mudanza, .personal, .beneficencia]
 
@@ -50,6 +50,7 @@ struct PantallaDetalleViaje: View {
                 estadoError
             }
         }
+        .animation(.easeOut(duration: 0.25), value: cargando)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if viaje != nil, !cargando {
@@ -63,7 +64,7 @@ struct PantallaDetalleViaje: View {
         .overlay { if eliminando { veloEliminando } }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .background { GestoAtrasDetalleViaje() }
+        .background { GestoAtras() }
         .task(id: intento) { await cargar() }
         .confirmationDialog("Opciones", isPresented: $menuAbierto, titleVisibility: .visible) {
             Button("Editar") { iniciarEdicion() }
@@ -163,7 +164,7 @@ struct PantallaDetalleViaje: View {
                     .foregroundStyle(Paleta.sub)
                 }
             } else {
-                MapaRutaViaje(ruta: viaje.route, margenArriba: 110, margenAbajo: Self.solape + 16)
+                MapaRutaViaje(ruta: viaje.route, margenArriba: 110, margenAbajo: Self.solape)
                     .id(viaje.id)
             }
             VStack(spacing: 0) {
@@ -176,14 +177,6 @@ struct PantallaDetalleViaje: View {
                     startPoint: .top, endPoint: .bottom)
                     .frame(height: 170)
                 Spacer(minLength: 0)
-                LinearGradient(
-                    stops: [
-                        .init(color: Paleta.fondo.opacity(0), location: 0),
-                        .init(color: Paleta.fondo.opacity(0.9), location: 0.6),
-                        .init(color: Paleta.fondo, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom)
-                    .frame(height: Self.solape + 60)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -260,7 +253,12 @@ struct PantallaDetalleViaje: View {
             }
         }
         .padding(.horizontal, Medidas.margen)
+        .padding(.top, 22)
         .padding(.bottom, 32)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: Medidas.radioHoja, topTrailingRadius: Medidas.radioHoja, style: .continuous)
+                .fill(Paleta.fondo)
+        }
     }
 
     // MARK: - Resumen
@@ -420,7 +418,7 @@ struct PantallaDetalleViaje: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .frame(minHeight: Medidas.altoBotonPequeno)
-                        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
+                        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
                     }
                     .disabled(guardando)
@@ -444,7 +442,7 @@ struct PantallaDetalleViaje: View {
                         .focused($notasEnfocadas)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
-                        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
+                        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
                         .disabled(guardando)
                         .accessibilityLabel("Notas")
                         .accessibilityIdentifier("detalleViaje.notas")
@@ -646,37 +644,6 @@ private struct AvisoFlotanteViaje: Equatable {
     let id = UUID()
     let texto: String
     let esError: Bool
-}
-
-/// Mantiene el gesto de deslizar desde el borde para volver aunque la barra de navegación esté oculta.
-/// Mientras el detalle está en pantalla responde por el gesto y, al salir, devuelve el delegado original.
-private struct GestoAtrasDetalleViaje: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controlador { Controlador() }
-    func updateUIViewController(_ controlador: Controlador, context: Context) {}
-
-    final class Controlador: UIViewController, UIGestureRecognizerDelegate {
-        private weak var gesto: UIGestureRecognizer?
-        private weak var delegadoOriginal: UIGestureRecognizerDelegate?
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard let gesto = navigationController?.interactivePopGestureRecognizer, gesto.delegate !== self else { return }
-            self.gesto = gesto
-            delegadoOriginal = gesto.delegate
-            gesto.delegate = self
-            gesto.isEnabled = true
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if let gesto, gesto.delegate === self { gesto.delegate = delegadoOriginal }
-            gesto = nil
-        }
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
-        }
-    }
 }
 
 #Preview("Detalle del viaje") {

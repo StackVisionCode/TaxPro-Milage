@@ -17,7 +17,7 @@ private struct EstiloEntradaFormulario: ViewModifier {
             .foregroundStyle(Paleta.tinta)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: altoMinimo, alignment: .leading)
-            .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+            .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous)
                     .strokeBorder(conError ? Paleta.rojo : Color.clear, lineWidth: 1.5)
@@ -114,7 +114,7 @@ struct CampoFormulario: View {
                 .foregroundStyle(Paleta.apagado)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
+                .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
         }
     }
 
@@ -267,7 +267,7 @@ struct CampoFormulario: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
     }
 
     // MARK: Texto y números
@@ -434,7 +434,7 @@ struct CampoFormulario: View {
                 .font(.pildora)
                 .foregroundStyle(marcado ? Color.white : Paleta.tinta)
                 .frame(maxWidth: .infinity, minHeight: Medidas.altoChip + 6)
-                .background(marcado ? Paleta.primario : Paleta.fondo, in: Capsule())
+                .background(marcado ? Paleta.primario : Paleta.azulNeutro, in: Capsule())
         }
         .buttonStyle(EstiloPresionable())
         .disabled(bloqueado)
@@ -472,7 +472,7 @@ struct CampoFormulario: View {
                     }
                     .padding(.vertical, 14)
                     .frame(maxWidth: .infinity)
-                    .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+                    .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous)
                             .strokeBorder(error != nil ? Paleta.rojo : Paleta.flecha, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
@@ -502,7 +502,7 @@ struct CampoFormulario: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
+                .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
             }
         }
     }

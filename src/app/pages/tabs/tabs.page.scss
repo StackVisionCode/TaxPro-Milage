@@ -54,3 +54,36 @@ ion-badge.tab-badge {
   font-size: 11px;
   font-weight: 700;
 }
+
+/* Cambio de pestaña: píldora azul e icono con rebote; la página entra con un fundido corto */
+ion-tab-button ion-icon {
+  padding: 4px 15px;
+  margin: -4px 0;
+  border-radius: 16px;
+  transition: background-color 0.25s ease, transform 0.38s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+ion-tab-button.tab-selected ion-icon {
+  background: var(--v2-primary-soft);
+  transform: scale(1.06);
+}
+
+:host ::ng-deep ion-router-outlet > .ion-page:not(.ion-page-hidden) {
+  animation: tab-in 0.24s ease-out;
+}
+
+@keyframes tab-in {
+  from {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ion-tab-button ion-icon {
+    transition: none;
+  }
+
+  :host ::ng-deep ion-router-outlet > .ion-page {
+    animation: none !important;
+  }
+}

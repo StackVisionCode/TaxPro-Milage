@@ -27,8 +27,8 @@ final class ClienteAPI {
     let sesion: SesionCliente
     private let red: URLSession
     private var renovacion: (token: String, tarea: Task<String, Error>)?
-    /// Se llama cuando el servidor da por cerrada la sesión (después de borrar los tokens).
-    var alCerrarSesionForzada: (() -> Void)?
+    /// Último cierre forzado: el error con el motivo y la cola de la cuenta. Se llena antes de borrar los tokens.
+    private(set) var cierreForzado: (error: ErrorAPI, ambito: String?)?
 
     init(base: URL = Entorno.urlAPI, sesion: SesionCliente, red: URLSession = .shared) {
         self.base = base
@@ -96,7 +96,7 @@ final class ClienteAPI {
             let tokens = try await self.renovar(con: token)
             // Una respuesta tardía no cambia la cuenta activa
             guard self.sesion.tokenRenovacion == token else { throw ErrorApp.cuentaCambio("la renovación de sesión") }
-            self.sesion.guardar(acceso: tokens.accessToken, renovacion: tokens.refreshToken)
+            self.sesion.guardar(acceso: tokens.accessToken, renovacion: tokens.refreshToken, vence: tokens.sessionExpiresAtUtc)
             return tokens.accessToken
         }
         renovacion = (token, tarea)
@@ -169,25 +169,25 @@ final class ClienteAPI {
             do {
                 nuevo = try await renovarAcceso()
             } catch {
-                // Solo un rechazo del servidor cierra la sesión; sin conexión se conserva para reintentar luego
-                if sesion.identidad == duenio, let api = error as? ErrorAPI, !api.sinConexion { cerrarSesionForzada() }
+                // Solo un rechazo del servidor cierra la sesión; sin red o con el servidor caído se conserva
+                if sesion.identidad == duenio, let api = error as? ErrorAPI, !api.transitorio { cerrarSesionForzada(api) }
                 throw error
             }
             guard sesion.identidad == duenio else { throw ErrorApp.cuentaCambio("la solicitud") }
             let (datos2, respuesta2) = try await transportar(conToken(solicitud, nuevo))
             if (200..<300).contains(respuesta2.statusCode) { return datos2 }
             let fallo2 = Self.error(respuesta2, datos2)
-            if fallo2.estado == 401, sesion.identidad == duenio { cerrarSesionForzada() }
+            if fallo2.estado == 401, sesion.identidad == duenio { cerrarSesionForzada(fallo2) }
             throw fallo2
         }
 
-        if fallo.estado == 401, !login { cerrarSesionForzada() }
+        if fallo.estado == 401, !login { cerrarSesionForzada(fallo) }
         throw fallo
     }
 
-    private func cerrarSesionForzada() {
+    func cerrarSesionForzada(_ error: ErrorAPI) {
+        cierreForzado = (error, sesion.ambitoActual)
         sesion.borrar()
-        alCerrarSesionForzada?()
     }
 
     private func transportar(_ solicitud: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -220,7 +220,6 @@ final class ClienteAPI {
     }
 
     private struct CuerpoError: Decodable {
-        var code: String?
         var message: String?
         var detail: String?
         var title: String?
@@ -229,10 +228,20 @@ final class ClienteAPI {
 
     private static func error(_ respuesta: HTTPURLResponse, _ datos: Data) -> ErrorAPI {
         let cuerpo = try? JSONDecoder().decode(CuerpoError.self, from: datos)
-        return ErrorAPI(estado: respuesta.statusCode, codigo: cuerpo?.code,
+        // `code`, `reason` y `params` pueden venir arriba o dentro de `extensions`
+        let json = try? JSONDecoder().decode(ValorJSON.self, from: datos)
+        func dato(_ clave: String) -> ValorJSON? {
+            if let valor = json?[clave], valor != .nulo { return valor }
+            return json?["extensions"]?[clave]
+        }
+        var parametros: [String: String] = [:]
+        if case .objeto(let valores)? = dato("params") { parametros = valores.compactMapValues(\.comoTexto) }
+        return ErrorAPI(estado: respuesta.statusCode, codigo: dato("code")?.comoTexto,
                         mensajeServidor: cuerpo?.message ?? cuerpo?.detail ?? cuerpo?.title,
                         reintentarEnSegundos: cuerpo?.retryAfterSeconds.map { Int($0) }
-                            ?? respuesta.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) })
+                            ?? respuesta.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) },
+                        motivo: dato("reason")?.comoTexto?.trimmingCharacters(in: .whitespaces).lowercased(),
+                        parametros: parametros)
     }
 
     private static func multipart(_ partes: [ParteFormulario]) -> (Data, String) {

@@ -255,7 +255,7 @@ struct HojaDetalleCita: View {
                     .tint(Paleta.primario)
                     .focused($motivoEnfocado)
                     .padding(14)
-                    .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+                    .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
                     .accessibilityLabel("Motivo, opcional")
                     .accessibilityIdentifier("calendario.cancelar.motivo")
                     .onChange(of: motivo) { _, nuevo in

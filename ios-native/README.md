@@ -128,6 +128,7 @@ Los modelos son `Codable` y sus propiedades llevan el nombre del JSON de la API 
 - `crearVehiculo(_: DatosVehiculo) async throws -> Vehiculo`, `actualizarVehiculo(id:_:) async throws -> Vehiculo`, `eliminarVehiculo(id:) async throws`
 - `vehiculoPredeterminado() async throws -> Vehiculo?`, `marcarPredeterminado(_:) async throws -> Vehiculo`
 - `subirFotoVehiculo(_ jpeg: Data, id:)`, `quitarFotoVehiculo(id:)`, `refrescarVehiculo(id:)`, `fotoVehiculo(_:) -> Data?` (`/mobile/vehicles/{id}/photo`). Las pantallas usan `dependencias.fotosVehiculo` (`FotosVehiculo`): sube, espera la revisión (3, 6, 12 y 24 s), ofrece reintentar y guarda las imágenes en memoria por `fileId`.
+- Acceso de la oficina a la app (`Datos/AccesoAplicacion.swift`): gracia, oficinas sin acceso en el login, motivo del cierre de sesión y exportación a CSV de los viajes sin sincronizar. `AvisoAccesoApp` lo muestra en Inicio y Tracking. Un viaje que Mobile rechaza por acceso queda apartado en la cola (`held`), nunca se borra.
 - `datosVehiculoNuevo(placa:marca:modelo:anio:color:millaje:) -> DatosVehiculo`
 - `Preferencias` (observable, se guarda al asignar): `minutosAutoStop`, `deteccionConduccion`, `propositoPorDefecto`, `modoOscuro`, `notificaciones`, `idioma`, `tamanoLetra`.
 

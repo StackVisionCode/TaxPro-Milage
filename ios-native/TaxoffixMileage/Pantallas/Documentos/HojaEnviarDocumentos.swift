@@ -120,7 +120,7 @@ struct HojaEnviarDocumentos: View {
         let hecho = paso > numero, actual = paso == numero
         return HStack(spacing: 6) {
             ZStack {
-                Circle().fill(hecho ? Paleta.menta : actual ? Paleta.primario : Paleta.fondo)
+                Circle().fill(hecho ? Paleta.menta : actual ? Paleta.primario : Paleta.azulNeutro)
                 if hecho {
                     Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Paleta.mentaTinta)
                 } else {

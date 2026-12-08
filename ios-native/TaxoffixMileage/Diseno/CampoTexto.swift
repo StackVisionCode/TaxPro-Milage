@@ -90,7 +90,8 @@ struct CampoTexto: View {
                 Button {
                     let teniaFoco = foco != nil
                     mostrando.toggle()
-                    if teniaFoco { foco = mostrando ? .visible : .oculta }
+                    // Cuando el otro campo ya existe; antes el foco se perdía y bajaba el teclado
+                    if teniaFoco { DispatchQueue.main.async { foco = mostrando ? .visible : .oculta } }
                 } label: {
                     Image(systemName: mostrando ? "eye.slash" : "eye")
                         .font(.system(size: 18, weight: .regular))

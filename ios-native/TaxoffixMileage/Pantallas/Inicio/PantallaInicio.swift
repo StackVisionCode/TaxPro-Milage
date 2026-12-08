@@ -278,6 +278,7 @@ struct PantallaInicio: View {
 
     private var hoja: some View {
         HojaBlanca(separacion: 18) {
+            AvisoAccesoApp()
             if let errorCarga {
                 VStack(alignment: .leading, spacing: Medidas.separacionCorta) {
                     Aviso(errorCarga)

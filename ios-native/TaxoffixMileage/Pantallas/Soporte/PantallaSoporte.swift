@@ -249,7 +249,7 @@ struct HojaNuevaSolicitud: View {
                         .font(.cuerpo)
                         .foregroundStyle(Paleta.tinta)
                         .padding(16)
-                        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
+                        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioCampo, style: .continuous))
                         .onChange(of: mensaje) { _, nuevo in
                             if nuevo.count > LimitesSoporte.mensaje { mensaje = String(nuevo.prefix(LimitesSoporte.mensaje)) }
                         }

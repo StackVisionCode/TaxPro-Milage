@@ -16,6 +16,10 @@ final class ServicioAutenticacionMuestra: ServicioAutenticacion {
     private(set) var estado: EstadoSesion
     private(set) var cliente: PerfilCliente?
     private(set) var avisoDeCierre: String?
+    private(set) var accesoTerminado: AccesoTerminado?
+    var acceso: AccesoAplicacion?
+    var sesionVence: Date?
+    var subdominioOficina: String?
     private(set) var loginBiometricoActivo = false
     /// Biometría que "tiene" el dispositivo de muestra.
     var biometria: TipoBiometria? = .faceID
@@ -67,12 +71,16 @@ final class ServicioAutenticacionMuestra: ServicioAutenticacion {
         estado = .sinSesion
     }
 
-    func descartarAvisoDeCierre() { avisoDeCierre = nil }
+    func descartarAvisoDeCierre() {
+        avisoDeCierre = nil
+        accesoTerminado = nil
+    }
 
-    /// Simula que el servidor cerró la sesión (para probar el aviso del login).
+    /// Simula que la oficina quitó el acceso a la app (para probar el aviso del login).
     func simularCierreForzado() {
         cliente = nil
-        avisoDeCierre = TextosAcceso.sesionVencida
+        avisoDeCierre = TextosAccesoApp.terminado
+        accesoTerminado = AccesoTerminado(ambito: nil, portal: true)
         estado = .sinSesion
     }
 
@@ -97,6 +105,13 @@ final class ServicioViajesMuestra: ServicioViajes {
     private(set) var cargando = false
     var operacionesPendientes = 0
     var errorSincronizacion: String?
+    var viajesSinSincronizar = 0
+    func exportarPendientes(ambito: String?) throws -> URL? {
+        try ExportadorViajes.archivo(todos.prefix(viajesSinSincronizar).map {
+            ViajePorExportar(inicio: $0.startTime, vehiculo: $0.vehiclePlate ?? "", proposito: $0.purpose.etiqueta,
+                             millas: $0.distanceMiles, notas: $0.notes ?? "")
+        })
+    }
     var viajesRecientes: [Viaje] { Array(viajes.prefix(10)) }
     @ObservationIgnored private var todos: [Viaje]
 

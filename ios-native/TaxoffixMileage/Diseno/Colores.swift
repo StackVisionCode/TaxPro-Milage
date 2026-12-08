@@ -38,6 +38,8 @@ enum Paleta {
     /// Azul de marca (#1466FF): todo lo que se toca.
     static let primario = Color(hex: 0x1466FF)
     /// Azul de marca al 12 %, para fondos suaves.
+    /// Azul casi blanco de iconos e insignias neutras (en lugar de gris).
+    static let azulNeutro = Color(hex: 0xEDF3FF)
     static let primarioSuave = Color(hex: 0x1466FF, opacidad: 0.12)
     /// Azul claro del degradado de mosaicos (#4AA9FF).
     static let primarioClaro = Color(hex: 0x4AA9FF)
@@ -100,7 +102,7 @@ enum TonoPastel: String, CaseIterable, Hashable {
         case .lila: return Paleta.lila
         case .mantequilla: return Paleta.mantequilla
         case .rosa: return Paleta.rosa
-        case .neutro: return Paleta.fondo
+        case .neutro: return Paleta.azulNeutro
         }
     }
 

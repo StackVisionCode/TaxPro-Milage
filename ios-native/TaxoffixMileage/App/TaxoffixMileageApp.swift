@@ -14,6 +14,9 @@ struct TaxoffixMileageApp: App {
     var body: some Scene {
         WindowGroup {
             RaizApp()
+                .background { CierreTeclado() }
+                // El diseño es solo claro: con el iPhone en modo oscuro, el vidrio salía gris
+                .preferredColorScheme(.light)
                 .environment(estadoApp)
                 .environment(estadoApp.dependencias)
                 // Audio y video en vivo (WebRTC); nil con `-uiPreviewData`

@@ -34,7 +34,7 @@ struct ContenedorPrincipal: View {
                         // margen el final de cada lista queda debajo de la barra
                         .contentMargins(.bottom, barraVisible ? altoBarra : 0, for: .scrollContent)
                         .environment(\.pestanaAnfitriona, pestana)
-                        .opacity(activa ? 1 : 0)
+                        .modifier(CambioDePestana(activa: activa, lado: lado(pestana)))
                         .allowsHitTesting(activa)
                         .accessibilityHidden(!activa)
                         .zIndex(activa ? 1 : 0)
@@ -51,7 +51,7 @@ struct ContenedorPrincipal: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: barraVisible)
+        .animation(.smooth(duration: 0.3), value: barraVisible)
         .environment(control)
         // "Abrir" de una notificación lleva a su pantalla (antes solo decía en qué sección estaba)
         .alAbrirDestinoNotificacion { estadoApp.abrir($0) }
@@ -74,6 +74,13 @@ struct ContenedorPrincipal: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             tecladoVisible = false
         }
+    }
+
+    /// De qué lado de la pestaña activa está: -1 izquierda, 1 derecha.
+    private func lado(_ pestana: Pestana) -> CGFloat {
+        let orden = Pestana.allCases
+        let (a, b) = (orden.firstIndex(of: pestana) ?? 0, orden.firstIndex(of: estadoApp.pestana) ?? 0)
+        return a == b ? 0 : a < b ? -1 : 1
     }
 
     /// `EstadoApp.pestana` visto como la pestaña del sistema de diseño.
@@ -99,6 +106,29 @@ struct ContenedorPrincipal: View {
     private var insignias: [PestanaPrincipal: Int] {
         let resumen = ResumenPortal(dependencias)
         return [.chat: resumen.mensajesSinLeer, .mas: resumen.pendientesEnMas]
+    }
+}
+
+/// Cambio de pestaña: la nueva entra deslizándose un poco desde su lado mientras aparece; la anterior se apaga
+/// debajo, con retraso, para que nunca se vea el fondo vacío. Con "Reducir movimiento" solo se funde.
+private struct CambioDePestana: ViewModifier {
+    let activa: Bool
+    let lado: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
+    /// La primera visita también entra animada: se crea fuera de sitio y se coloca al aparecer.
+    @State private var colocada = false
+
+    func body(content: Content) -> some View {
+        let visible = activa && colocada
+        content
+            .animation(activa ? .easeOut(duration: 0.22) : .easeOut(duration: 0.12).delay(0.16)) {
+                $0.opacity(visible ? 1 : 0)
+            }
+            .animation(.smooth(duration: 0.34)) {
+                $0.offset(x: reducirMovimiento || visible ? 0 : (activa ? 1 : lado) * 36)
+            }
+            .onAppear { colocada = true }
     }
 }
 

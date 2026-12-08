@@ -1,6 +1,6 @@
 /**
  * Textos en/es de los ajustes de avisos. Mapa mínimo sin librería de i18n: el idioma sale del ajuste
- * guardado en la app o, si no hay, del dispositivo.
+ * guardado en la app o, si no hay, español.
  */
 export type AppLang = 'en' | 'es';
 
@@ -9,6 +9,7 @@ const EN = {
   title: 'Notifications',
   back: 'Back',
   intro: 'Choose how your tax office can reach you.',
+  loading: 'Loading your settings',
   loadFailed: "We couldn't load your notification settings.",
   retry: 'Try again',
   saveFailed: "We couldn't save that change. Try again.",
@@ -33,6 +34,7 @@ const ES: Readonly<Record<NoticeTextKey, string>> = {
   title: 'Notificaciones',
   back: 'Atrás',
   intro: 'Elige cómo puede contactarte tu oficina de impuestos.',
+  loading: 'Cargando tus ajustes',
   loadFailed: 'No pudimos cargar tus ajustes de notificaciones.',
   retry: 'Intentar de nuevo',
   saveFailed: 'No pudimos guardar ese cambio. Inténtalo de nuevo.',

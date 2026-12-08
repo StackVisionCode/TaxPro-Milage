@@ -31,12 +31,12 @@ import { TripExportService } from '../../services/trip-export.service';
     }
   `,
   styles: `
-    .access-banner { margin: 8px 12px; padding: 10px 12px; border-radius: 8px; font-size: 0.8125rem;
-      color: var(--taxpro-text-primary); background: var(--taxpro-card-background); border: 1px solid var(--taxpro-accent); }
-    .access-banner p { margin: 0 0 6px; }
-    .access-banner button { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--taxpro-accent);
-      background: none; font-weight: 600; color: var(--taxpro-accent); }
-    .access-banner .export-notice { margin: 6px 0 0; }
+    .access-banner { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px;
+      border-radius: 16px; font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere;
+      color: var(--v2-sky-ink); background: var(--v2-sky); }
+    .access-banner p { margin: 0; }
+    .access-banner button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #fff;
+      font: inherit; font-weight: 600; color: var(--v2-primary); }
   `,
 })
 export class AppAccessBannerComponent {

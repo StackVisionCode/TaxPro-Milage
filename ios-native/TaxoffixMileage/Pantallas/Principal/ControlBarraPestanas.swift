@@ -51,11 +51,20 @@ extension EnvironmentValues {
 private struct CubreBarraPestanas: ViewModifier {
     @Environment(ControlBarraPestanas.self) private var control: ControlBarraPestanas?
     @Environment(\.pestanaAnfitriona) private var pestana
+    @State private var cubriendo = false
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if let pestana { control?.cubrir(pestana) } }
-            .onDisappear { if let pestana { control?.descubrir(pestana) } }
+            // Gesto de volver, y la barra regresa a la vez que la pantalla sale, no después
+            .background { GestoAtras { cambiar($0) } }
+            .onAppear { cambiar(true) }
+            .onDisappear { cambiar(false) }
+    }
+
+    private func cambiar(_ cubre: Bool) {
+        guard let pestana, cubre != cubriendo else { return }
+        cubriendo = cubre
+        if cubre { control?.cubrir(pestana) } else { control?.descubrir(pestana) }
     }
 }
 

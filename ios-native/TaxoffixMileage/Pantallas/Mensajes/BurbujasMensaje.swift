@@ -410,16 +410,86 @@ struct OndaNotaDeVoz: View {
     }
 }
 
-/// Indicador "Marta está escribiendo…".
+/// "Marta está escribiendo…": burbuja con tres puntos en movimiento.
 struct IndicadorEscritura: View {
     let texto: String
+    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
 
     var body: some View {
-        Text(texto)
-            .font(.etiqueta)
-            .foregroundStyle(Paleta.apagado)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.updatesFrequently)
+        VStack(alignment: .leading, spacing: 4) {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reducirMovimiento)) { linea in
+                let t = linea.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { i in
+                        let onda = reducirMovimiento ? 0.5 : max(0, sin(t * 5.5 - Double(i) * 0.8))
+                        Circle()
+                            .fill(Paleta.primario.opacity(0.35 + 0.65 * onda))
+                            .frame(width: 8, height: 8)
+                            .offset(y: reducirMovimiento ? 0 : -4 * onda)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .background(Paleta.tarjeta, in: FormaBurbuja(mia: false))
+            Text(texto).font(.etiqueta).foregroundStyle(Paleta.sub).padding(.leading, 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(texto)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// Recuerda qué mensajes ya se vieron, para animar solo los que llegan al final con el hilo abierto
+/// (ni la carga inicial, ni los anteriores, ni el propio que sustituye a su "Enviando…").
+final class RegistroEntradas {
+    private var vistos: Set<String> = []
+    private var nuevos: Set<String> = []
+    private var ultimosPendientes = 0
+
+    func actualizar(_ mensajes: [Mensaje], pendientes: [MensajePendiente], yo: String) {
+        let recientes = mensajes.reversed().prefix { !vistos.contains($0.id) }
+        if !vistos.isEmpty, recientes.count <= 3 {
+            for m in recientes where m.senderId != yo || (pendientes.isEmpty && ultimosPendientes == 0) { nuevos.insert(m.id) }
+        }
+        vistos.formUnion(mensajes.map(\.id))
+        for p in pendientes where !vistos.contains(p.id) {
+            vistos.insert(p.id)
+            if Date.now.timeIntervalSince(p.creado) < 2 { nuevos.insert(p.id) }
+        }
+        ultimosPendientes = pendientes.count
+    }
+
+    func esNuevo(_ id: String) -> Bool { nuevos.contains(id) }
+    func animado(_ id: String) { nuevos.remove(id) }
+}
+
+/// El mensaje nuevo sube y crece desde la esquina de quien lo manda.
+struct EntradaMensaje: ViewModifier {
+    let id: String
+    let mio: Bool
+    let registro: RegistroEntradas
+    @State private var colocado: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducirMovimiento
+
+    init(id: String, mio: Bool, registro: RegistroEntradas) {
+        self.id = id
+        self.mio = mio
+        self.registro = registro
+        _colocado = State(initialValue: !registro.esNuevo(id))
+    }
+
+    func body(content: Content) -> some View {
+        let quieto = colocado || reducirMovimiento
+        content
+            .scaleEffect(quieto ? 1 : 0.6, anchor: mio ? .bottomTrailing : .bottomLeading)
+            .offset(y: quieto ? 0 : 28)
+            .opacity(colocado ? 1 : 0)
+            .onAppear {
+                registro.animado(id)
+                if !colocado { withAnimation(.spring(duration: 0.42, bounce: 0.28)) { colocado = true } }
+            }
     }
 }
 

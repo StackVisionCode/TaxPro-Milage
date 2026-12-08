@@ -278,7 +278,7 @@ struct SeccionOficinaInicio: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 if puedeEscribir {
-                    boton("message", etiqueta: "Escribir a \(nombre)", fondo: Paleta.fondo, color: Paleta.tinta, accion: alEscribir)
+                    boton("message", etiqueta: "Escribir a \(nombre)", fondo: Paleta.azulNeutro, color: Paleta.tinta, accion: alEscribir)
                         .disabled(abriendoChat)
                 }
                 if puedeLlamar {
@@ -337,7 +337,7 @@ struct TarjetaTrackingActivo: View {
             }
             .padding(Medidas.rellenoTarjeta)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioTarjeta, style: .continuous))
+            .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioTarjeta, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Medidas.radioTarjeta, style: .continuous))
         }
         .buttonStyle(EstiloPresionable())

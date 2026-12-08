@@ -39,6 +39,7 @@ import {
   documentTextOutline,
 } from 'ionicons/icons';
 import { Preferences } from '@capacitor/preferences';
+import { setAppLanguage } from '../../i18n/app-messages';
 import { Browser } from '@capacitor/browser';
 import { noticeText, resolveLang } from '../notification-settings/notification-settings.texts';
 
@@ -83,7 +84,7 @@ export class SettingsPage implements OnInit {
         { icon: 'link-outline', label: 'Enlaces', action: 'links' },
         {
           icon: 'notifications-outline',
-          label: noticeText('menuItem', resolveLang(navigator.language)),
+          label: noticeText('menuItem', 'es'),
           action: 'notifications',
         },
       ],
@@ -178,7 +179,7 @@ export class SettingsPage implements OnInit {
 
       const language = await Preferences.get({ key: 'language' });
       this.language = language.value || 'es';
-      this.setNotificationsLabel(resolveLang(language.value || navigator.language));
+      this.setNotificationsLabel(resolveLang(this.language));
 
       const fontSize = await Preferences.get({ key: 'fontSize' });
       this.fontSize = fontSize.value || 'medium';
@@ -327,6 +328,8 @@ export class SettingsPage implements OnInit {
                 key: 'language',
                 value: selectedLanguage,
               });
+              setAppLanguage(selectedLanguage);
+              this.setNotificationsLabel(resolveLang(selectedLanguage));
             }
             // Mostrar opciones de tamaño de fuente
             setTimeout(() => this.showFontSizeOptions(), 300);

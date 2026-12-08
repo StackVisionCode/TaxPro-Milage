@@ -5,6 +5,8 @@ import SwiftUI
 struct SeleccionOficina: View {
     let oficinas: [OficinaCliente]
     let error: String?
+    /// Abre el portal web cuando la oficina tocada lo ofrece; nil si no.
+    let alAbrirPortal: (() -> Void)?
     /// `tenantId` de la oficina con la que se está entrando.
     let oficinaEnCurso: String?
     let ocupado: Bool
@@ -24,6 +26,7 @@ struct SeleccionOficina: View {
         if let error {
             Aviso(error)
                 .accessibilityIdentifier("login.error")
+            if let alAbrirPortal { BotonPortalAcceso(accion: alAbrirPortal) }
         }
 
         VStack(spacing: 10) {
@@ -69,10 +72,15 @@ private struct FilaOficina: View {
                         }
                         .foregroundStyle(Paleta.apagado)
                     }
-                    if oficina.mfaRequired {
+                    if oficina.mfaRequired, oficina.seleccionable {
                         Text("Requiere código de autenticación")
                             .font(.etiqueta)
                             .foregroundStyle(Paleta.primario)
+                    }
+                    if let estado = oficina.estadoVisible {
+                        Text(estado)
+                            .font(.etiqueta)
+                            .foregroundStyle(Paleta.apagado)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -91,11 +99,11 @@ private struct FilaOficina: View {
             .contentShape(RoundedRectangle(cornerRadius: Medidas.radioTarjeta, style: .continuous))
             .shadow(color: Paleta.sombra, radius: 12, x: 0, y: 10)
             // La que está entrando sigue llena; las demás se atenúan
-            .opacity(habilitada || cargando ? 1 : 0.7)
+            .opacity(cargando || (habilitada && oficina.seleccionable) ? 1 : 0.7)
         }
         .buttonStyle(EstiloFilaOficina())
         .accessibilityValue(cargando ? "Cargando" : "")
-        .accessibilityHint("Inicia sesión con esta oficina")
+        .accessibilityHint(oficina.seleccionable ? "Inicia sesión con esta oficina" : "Explica por qué no está disponible")
     }
 }
 

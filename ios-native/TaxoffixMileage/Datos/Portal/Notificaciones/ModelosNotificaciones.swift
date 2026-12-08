@@ -14,6 +14,7 @@ struct Notificacion: Codable, Hashable, Identifiable {
     var resourceType: String?
     var resourceId: String?
     var resourceContext: [String: String]
+    var metadata: [String: String] = [:]
     var titleKey: String?
     var bodyKey: String?
     var params: [String: String]
@@ -63,6 +64,7 @@ struct Notificacion: Codable, Hashable, Identifiable {
             ((try? c.decodeIfPresent([String: ValorJSON].self, forKey: clave)) ?? [:]).compactMapValues(\.comoTexto)
         }
         resourceContext = textos(.resourceContext)
+        metadata = textos(.metadata)
         params = textos(.params)
         titleKey = try c.decodeIfPresent(String.self, forKey: .titleKey)
         bodyKey = try c.decodeIfPresent(String.self, forKey: .bodyKey)
@@ -93,6 +95,18 @@ struct ContadorNotificaciones: Decodable {
     var asOfUtc: Date?
 
     var sinLeer: Int? { unreadCount ?? count }
+}
+
+/// Fila de `GET /notifications/preferences`.
+struct PreferenciaAviso: Decodable, Equatable, Identifiable {
+    /// `OfficeUpdates`, `Promotions`…
+    var category: String
+    /// `Push`, `InApp`, `Email`…
+    var channel: String
+    var enabled: Bool
+    var locked: Bool?
+    var available: Bool?
+    var id: String { "\(category):\(channel)" }
 }
 
 enum FiltroNotificaciones: Hashable, CaseIterable {
@@ -149,6 +163,11 @@ extension Notificacion {
         let contexto = resourceContext
         let id = resourceId.flatMap { $0.isEmpty ? nil : $0 }
         func valor(_ clave: String) -> String? { contexto[clave].flatMap { $0.isEmpty ? nil : $0 } }
+        // Aviso de campaña: su acción es una lista cerrada (hoy solo el chat), nunca una URL
+        if ["campaign.office_update", "campaign.promotion"].contains(kind),
+           (contexto["campaignAction"] ?? metadata["campaignAction"]) == "Messages" {
+            return .conversacion(id: nil)
+        }
         switch (resourceType ?? "").lowercased() {
         case "form_request", "client_form":
             guard let solicitud = valor("requestId") ?? valor("formRequestId") ?? id else { return nil }

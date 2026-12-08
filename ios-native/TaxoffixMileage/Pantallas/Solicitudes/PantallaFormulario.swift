@@ -88,7 +88,7 @@ private struct ContenidoFormulario: View {
             if muestraPie { pie }
         }
         .overlay { if sesion.enviando { veloDeEnvio } }
-        .background { GestoAtrasSolicitudes() }
+        .background { GestoAtras() }
         .onChange(of: sesion.aviso) { _, nuevo in
             guard let nuevo else { return }
             aviso = AvisoFlotanteSolicitudes(texto: nuevo.texto, esError: nuevo.esError)

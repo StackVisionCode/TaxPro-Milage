@@ -54,7 +54,7 @@ struct PantallaSolicitudes: View {
         }
         .fondoCielo()
         .toolbar(.hidden, for: .navigationBar)
-        .background { GestoAtrasSolicitudes() }
+        .background { GestoAtras() }
         .refreshable { await servicio.cargar(silencioso: servicio.estado == .lista) }
         .task { await servicio.cargar(silencioso: servicio.estado == .lista) }
         .onChange(of: faseDeEscena) { _, fase in
@@ -63,6 +63,7 @@ struct PantallaSolicitudes: View {
             Task { await servicio.cargar(silencioso: true) }
         }
         .onChange(of: filtro) { _, _ in mostradas = LogicaSolicitudes.tamanoPagina }
+        .task(id: estadoApp.solicitudPorAbrir) { await abrirPedida() }
         .sheet(item: $solicitudParaSubir, onDismiss: { errorDeSubida = nil }) { solicitud in
             HojaElegirArchivoSolicitud(
                 titulo: "Subir \(solicitud.title)",
@@ -78,6 +79,35 @@ struct PantallaSolicitudes: View {
             PantallaFormulario(idSolicitud: id).cubreBarraPestanas()
         }
         .avisoFlotanteSolicitudes($aviso)
+    }
+
+    /// Abre lo que pidió una notificación: el formulario, o la hoja para subir el documento si sigue pendiente.
+    private func abrirPedida() async {
+        guard let pedida = estadoApp.solicitudPorAbrir else { return }
+        // Primero termina la transición de entrada
+        try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled else { return }
+        switch pedida {
+        case .formulario(let id):
+            solicitudParaSubir = nil
+            formularioAbierto = id
+        case .documento(let id):
+            formularioAbierto = nil
+            // Una solicitud recién creada todavía no está en la lista guardada
+            if !servicio.solicitudes.contains(where: { $0.id == id }) {
+                await servicio.cargar(silencioso: servicio.estado == .lista)
+                guard !Task.isCancelled else { return }
+            }
+            if let solicitud = servicio.solicitudes.first(where: { $0.id == id }) {
+                let pendiente = LogicaSolicitudes.estadoEfectivo(solicitud, enviadas: servicio.enviadasRecientes) == .pending
+                filtro = pendiente ? .porHacer : .todas
+                errorDeSubida = nil
+                solicitudParaSubir = pendiente && servicio.subidaDisponible.estaDisponible ? solicitud : nil
+            } else if servicio.estado == .lista, !servicio.errorDocumentos {
+                aviso = AvisoFlotanteSolicitudes(texto: "Esta solicitud ya no está disponible.", esError: true)
+            }
+        }
+        estadoApp.solicitudPorAbrir = nil
     }
 
     private func titulo(de filtro: FiltroSolicitudes) -> String {
@@ -294,7 +324,7 @@ private struct ArchivosDeSolicitud: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
+                .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -384,7 +414,7 @@ private struct TarjetaDocumentoSolicitud: View {
                     BarraAvanceSolicitud(fraccion: subida.fraccion)
                 }
                 .padding(14)
-                .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+                .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
                 .accessibilityElement(children: .combine)
             } else if puedeSubir {
                 BotonPrimario("Tomar foto o elegir archivo", simbolo: "camera", tamano: .pequeno, accion: alSubir)
@@ -396,7 +426,7 @@ private struct TarjetaDocumentoSolicitud: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
+                    .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioInsignia, style: .continuous))
             }
         default:
             if !solicitud.documents.isEmpty { ArchivosDeSolicitud(documentos: solicitud.documents) }

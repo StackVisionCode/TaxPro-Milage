@@ -106,36 +106,6 @@ extension View {
 
 // MARK: - Gesto de volver
 
-/// Mantiene el gesto de deslizar desde el borde para volver aunque la barra de navegación esté oculta.
-struct GestoAtrasSolicitudes: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controlador { Controlador() }
-    func updateUIViewController(_ controlador: Controlador, context: Context) {}
-
-    final class Controlador: UIViewController, UIGestureRecognizerDelegate {
-        private weak var gesto: UIGestureRecognizer?
-        private weak var delegadoOriginal: UIGestureRecognizerDelegate?
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard let gesto = navigationController?.interactivePopGestureRecognizer, gesto.delegate !== self else { return }
-            self.gesto = gesto
-            delegadoOriginal = gesto.delegate
-            gesto.delegate = self
-            gesto.isEnabled = true
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if let gesto, gesto.delegate === self { gesto.delegate = delegadoOriginal }
-            gesto = nil
-        }
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
-        }
-    }
-}
-
 // MARK: - Módulo o acción no disponible
 
 enum TextosAccesoSolicitudes {
@@ -185,7 +155,7 @@ struct HojaElegirArchivoSolicitud: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Paleta.apagado)
                         .frame(width: Medidas.tactil, height: Medidas.tactil)
-                        .background(Paleta.fondo, in: Circle())
+                        .background(Paleta.azulNeutro, in: Circle())
                 }
                 .accessibilityLabel("Cerrar")
             }
@@ -259,7 +229,7 @@ struct HojaElegirArchivoSolicitud: View {
             BarraAvanceSolicitud(fraccion: subida.fraccion)
         }
         .padding(14)
-        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -276,7 +246,7 @@ struct HojaElegirArchivoSolicitud: View {
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 60)
-            .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
+            .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: Medidas.radioAviso, style: .continuous))
         }
         .buttonStyle(EstiloPresionable())
     }

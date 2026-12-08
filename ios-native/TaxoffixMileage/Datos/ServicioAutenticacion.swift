@@ -19,6 +19,14 @@ protocol ServicioAutenticacion: AnyObject, Observable {
     var cliente: PerfilCliente? { get }
     /// Motivo de un cierre que la persona no pidió ("Tu sesión venció…"); el login lo muestra una vez.
     var avisoDeCierre: String? { get }
+    /// La oficina quitó el acceso a la app: el login ofrece exportar los viajes y abrir el portal.
+    var accesoTerminado: AccesoTerminado? { get }
+    /// Acceso de la oficina a la app (`/auth/me`); nil hasta cargar el perfil.
+    var acceso: AccesoAplicacion? { get }
+    /// Fin de la sesión de 90 días, si el servidor lo informó.
+    var sesionVence: Date? { get }
+    /// Subdominio de la última oficina usada o tocada, para abrir su portal.
+    var subdominioOficina: String? { get set }
     /// El acceso con biometría está activado y hay credenciales guardadas.
     var loginBiometricoActivo: Bool { get }
 
@@ -65,7 +73,6 @@ enum TextosAcceso {
     static let mensajeSesionActiva = "Esta cuenta ya tiene una sesión activa. ¿Deseas cerrarla e iniciar sesión en este dispositivo?"
     static let tituloMFA = "Verificación en dos pasos"
     static func mensajeMFA(_ oficina: String) -> String { "Ingresa el código de autenticación para \(oficina)." }
-    static let sesionVencida = "Tu sesión venció. Vuelve a iniciar sesión."
     static let biometriaFallida = "No se pudo verificar tu identidad"
 }
 
@@ -75,6 +82,10 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
     private(set) var estado: EstadoSesion = .comprobando
     private(set) var cliente: PerfilCliente?
     private(set) var avisoDeCierre: String?
+    private(set) var accesoTerminado: AccesoTerminado?
+    private(set) var acceso: AccesoAplicacion?
+    var subdominioOficina: String?
+    var sesionVence: Date? { sesion.vence.flatMap { FechasAPI.fecha($0) } }
     private(set) var loginBiometricoActivo = false
 
     @ObservationIgnored private let api: ClienteAPI
@@ -115,14 +126,25 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
             }
             return
         }
+        acceso = nil
         guard !enTransicion else { return }
         // El servidor dio por cerrada la sesión (401 sin renovación posible)
         cliente = nil
-        if estado == .conSesion { avisoDeCierre = TextosAcceso.sesionVencida }
+        if estado == .conSesion { explicarCierre() }
         estado = .sinSesion
     }
 
-    func descartarAvisoDeCierre() { avisoDeCierre = nil }
+    /// Aviso para el login con el motivo que dio el servidor.
+    private func explicarCierre() {
+        let cierre = api.cierreForzado
+        avisoDeCierre = TextosAccesoApp.cierre(cierre?.error)
+        accesoTerminado = TextosAccesoApp.accesoTerminado(cierre?.error, ambito: cierre?.ambito)
+    }
+
+    func descartarAvisoDeCierre() {
+        avisoDeCierre = nil
+        accesoTerminado = nil
+    }
 
     // MARK: Arranque
 
@@ -145,8 +167,8 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
                     Task { @MainActor [weak self] in _ = try? await self?.cargarPerfil() }
                     return
                 }
-            } catch let error as ErrorAPI where error.sinConexion {
-                // Sin conexión no se puede renovar, pero la cuenta se conoce por el token guardado: la app abre
+            } catch let error as ErrorAPI where error.transitorio {
+                // Sin conexión (o con el servidor caído) no se puede renovar, pero la cuenta se conoce por el token guardado: la app abre
                 // para poder registrar recorridos; la sesión se renueva sola en la primera petición con red.
                 if sesion.ambitoActual != nil {
                     estado = .conSesion
@@ -154,7 +176,10 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
                 }
             } catch {
                 // El servidor rechazó la renovación: la sesión guardada ya no sirve
-                if error is ErrorAPI { sesion.borrar() }
+                if let error = error as? ErrorAPI {
+                    api.cerrarSesionForzada(error)
+                    explicarCierre()
+                }
             }
         }
         estado = .sinSesion
@@ -168,13 +193,15 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         let respuesta: RespuestaLogin = try await api.pedir(.post, Entorno.Rutas.login, cuerpo: solicitud)
         let resultado = try await procesar(respuesta)
         // Una sola oficina sin MFA: se entra sin mostrar la lista
-        if case .elegirOficina(let referencia, let oficinas) = resultado, oficinas.count == 1, let unica = oficinas.first, !unica.mfaRequired {
+        if case .elegirOficina(let referencia, let oficinas) = resultado, oficinas.count == 1, let unica = oficinas.first,
+           !unica.mfaRequired, unica.seleccionable {
             return try await elegirOficina(unica, referencia: referencia, codigoMFA: nil)
         }
         return resultado
     }
 
     func elegirOficina(_ oficina: OficinaCliente, referencia: String, codigoMFA: String?) async throws -> ResultadoLogin {
+        subdominioOficina = oficina.subdomain
         let codigo = codigoMFA?.trimmingCharacters(in: .whitespaces)
         let solicitud = SolicitudLoginOficina(discoverySessionRef: referencia, tenantId: oficina.tenantId,
                                               mfaCode: (codigo?.isEmpty ?? true) ? nil : codigo)
@@ -188,7 +215,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         guard let tokens = respuesta.tokens, !tokens.accessToken.isEmpty, !tokens.refreshToken.isEmpty else {
             throw ErrorApp.mensaje("No se recibieron tokens de sesión.")
         }
-        try await abrirSesion(acceso: tokens.accessToken, renovacion: tokens.refreshToken)
+        try await abrirSesion(acceso: tokens.accessToken, renovacion: tokens.refreshToken, vence: tokens.sessionExpiresAtUtc)
     }
 
     private func procesar(_ respuesta: RespuestaLogin) async throws -> ResultadoLogin {
@@ -201,7 +228,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         case .tomarSesion(let ticket):
             return .sesionActivaEnOtroDispositivo(ticket: ticket)
         case .sesion(let acceso, let renovacion):
-            try await abrirSesion(acceso: acceso, renovacion: renovacion)
+            try await abrirSesion(acceso: acceso, renovacion: renovacion, vence: respuesta.sessionExpiresAtUtc)
             return .sesionIniciada
         case .invalido:
             throw ErrorApp.mensaje(TextosAcceso.sesionInvalida)
@@ -209,10 +236,10 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
     }
 
     /// Guarda los tokens, carga el perfil y, solo entonces, da la sesión por iniciada.
-    private func abrirSesion(acceso: String, renovacion: String) async throws {
+    private func abrirSesion(acceso: String, renovacion: String, vence: String?) async throws {
         enTransicion = true
         defer { enTransicion = false }
-        sesion.guardar(acceso: acceso, renovacion: renovacion)
+        sesion.guardar(acceso: acceso, renovacion: renovacion, vence: vence)
         do {
             try await cargarPerfil()
         } catch {
@@ -221,7 +248,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
             cliente = nil
             throw error
         }
-        avisoDeCierre = nil
+        descartarAvisoDeCierre()
         estado = .conSesion
     }
 
@@ -239,6 +266,8 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
                                    permissions: yo.permissions ?? [], timeZoneId: yo.timeZoneId ?? "")
         guard sesion.identidad == cuenta else { return nil }
         cliente = perfil
+        acceso = yo.applicationAccess
+        if !yo.tenant.subDomain.isEmpty { subdominioOficina = yo.tenant.subDomain }
         return perfil
     }
 
@@ -267,7 +296,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         secretos.guardar(nil, cuenta: Self.cuentaBiometria)
         loginBiometricoActivo = false
         preferencias.recargar()
-        avisoDeCierre = nil
+        descartarAvisoDeCierre()
         estado = .sinSesion
     }
 
@@ -314,9 +343,7 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
 
     func activarLoginBiometrico(_ activo: Bool) async throws {
         guard activo else {
-            secretos.guardar(nil, cuenta: Self.cuentaBiometria)
-            almacen.eliminar(ClavesAlmacen.biometriaActiva)
-            loginBiometricoActivo = false
+            olvidarBiometria()
             return
         }
         guard let tipo = biometriaDisponible() else { throw ErrorApp.mensaje("No hay biometría disponible en este dispositivo.") }
@@ -327,6 +354,12 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
         loginBiometricoActivo = true
     }
 
+    private func olvidarBiometria() {
+        secretos.guardar(nil, cuenta: Self.cuentaBiometria)
+        almacen.eliminar(ClavesAlmacen.biometriaActiva)
+        loginBiometricoActivo = false
+    }
+
     func iniciarSesionConBiometria() async throws -> Bool {
         guard biometriaDisponible() != nil else { throw ErrorApp.mensaje("No hay biometría disponible en este dispositivo.") }
         try await verificarIdentidad("Inicia sesión en TaxOffix")
@@ -334,17 +367,24 @@ final class ServicioAutenticacionAPI: ServicioAutenticacion {
               let guardadas = try? JSONDecoder().decode(CredencialesBiometricas.self, from: Data(texto.utf8)) else { return false }
         var acceso = guardadas.accessToken
         var renovacion = guardadas.refreshToken
-        // Vencido o a menos de 60 s de vencer: se renueva con el token guardado
-        if SesionCliente.vencido(acceso, margen: 60) {
-            guard let nuevos = try? await api.renovar(con: renovacion), !nuevos.accessToken.isEmpty, !nuevos.refreshToken.isEmpty else {
-                // El token de renovación también venció: toca entrar con la contraseña
-                return false
+        var vence: String?
+        do {
+            // Vencido o a menos de 60 s de vencer: se renueva con el token guardado
+            if SesionCliente.vencido(acceso, margen: 60) {
+                let nuevos = try await api.renovar(con: renovacion)
+                acceso = nuevos.accessToken
+                renovacion = nuevos.refreshToken
+                vence = nuevos.sessionExpiresAtUtc
+                guardarCredenciales(acceso: acceso, renovacion: renovacion, usuario: guardadas.username)
             }
-            acceso = nuevos.accessToken
-            renovacion = nuevos.refreshToken
-            guardarCredenciales(acceso: acceso, renovacion: renovacion, usuario: guardadas.username)
+            try await abrirSesion(acceso: acceso, renovacion: renovacion, vence: vence)
+        } catch let error as ErrorAPI {
+            // Sin red o con el servidor caído las credenciales siguen sirviendo
+            if error.transitorio { throw ErrorAPI.sinRespuesta }
+            // El servidor las rechazó: toca entrar con la contraseña
+            olvidarBiometria()
+            return false
         }
-        try await abrirSesion(acceso: acceso, renovacion: renovacion)
         return true
     }
 }

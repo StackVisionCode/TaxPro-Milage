@@ -81,9 +81,14 @@ struct ContenidoAviso: Equatable {
     /// Notificación del portal: su propio título y cuerpo.
     static func portal(_ notificacion: Notificacion) -> ContenidoAviso {
         let texto = notificacion.texto
+        var datos = ["notificationId": notificacion.id]
+        // Los mismos nombres que manda el push del servidor
+        datos["resourceType"] = notificacion.resourceType
+        datos["resourceId"] = notificacion.resourceId
+        for clave in ["requestId", "formRequestId"] { datos[clave] = notificacion.resourceContext[clave] }
         return ContenidoAviso(id: "aviso-\(notificacion.id)", seccion: .notificaciones,
                               titulo: texto.titulo.isEmpty ? "Notificación de tu oficina" : texto.titulo, cuerpo: texto.cuerpo,
-                              datos: ["notificationId": notificacion.id])
+                              datos: datos)
     }
 
     static func llamada(_ llamada: LlamadaEntrante) -> ContenidoAviso {
@@ -141,6 +146,9 @@ final class AvisosLocales: NSObject {
         var cuenta: String?
         var seccion: SeccionAviso
         var idConversacion: String?
+        var idNotificacion: String?
+        /// Solicitud de documento o formulario del aviso: se abre directo, sin pasar por la bandeja.
+        var solicitud: DestinoNotificacion?
     }
 
     private var centro: UNUserNotificationCenter { .current() }
@@ -407,8 +415,20 @@ final class AvisosLocales: NSObject {
     private func tocar(_ datos: [String: String]) {
         destinoPendiente = Destino(cuenta: datos["account"],
                                    seccion: SeccionAviso(rawValue: datos["section"] ?? "") ?? .notificaciones,
-                                   idConversacion: datos["conversationId"])
+                                   idConversacion: datos["conversationId"],
+                                   idNotificacion: datos["notificationId"],
+                                   solicitud: Self.solicitud(datos))
         atenderDestinoPendiente()
+    }
+
+    private static func solicitud(_ datos: [String: String]) -> DestinoNotificacion? {
+        let aviso = Notificacion(id: "", kind: "", resourceType: datos["resourceType"], resourceId: datos["resourceId"],
+                                 resourceContext: datos, title: "", body: "", createdAtUtc: .now)
+        switch aviso.destino {
+        case .formulario(let id): return .formulario(idSolicitud: id)
+        case .solicitud(let id?): return .solicitud(id: id)
+        default: return nil
+        }
     }
 
     /// Abre la sección del aviso tocado cuando ya se sabe quién tiene sesión y el contenedor principal está en pantalla.
@@ -421,6 +441,11 @@ final class AvisosLocales: NSObject {
         }
         guard contenedorListo, let estadoApp else { return }
         destinoPendiente = nil
+        if destino.seccion == .notificaciones, let solicitud = destino.solicitud {
+            if let id = destino.idNotificacion { Task { try? await notificaciones.marcarLeidas([id]) } }
+            estadoApp.abrir(solicitud)
+            return
+        }
         switch destino.seccion {
         case .chat:
             if let id = destino.idConversacion { mensajes.conversacionPorAbrir = id }
@@ -443,7 +468,7 @@ final class AvisosLocales: NSObject {
     // MARK: Aviso de prueba
 
     #if DEBUG
-    /// `-uiAvisoPrueba <chat|aviso|llamada|conduccion|recorrido>`: pide el permiso y publica ese aviso de ejemplo
+    /// `-uiAvisoPrueba <chat|aviso|documento|llamada|conduccion|recorrido>`: pide el permiso y publica ese aviso de ejemplo
     /// 5 segundos después (para verlo en el simulador: manda la app a segundo plano antes).
     private func lanzarAvisoDePrueba() {
         guard !pruebaLanzada, let nombre = UserDefaults.standard.string(forKey: "uiAvisoPrueba"),
@@ -468,6 +493,10 @@ final class AvisosLocales: NSObject {
             return .portal(notificaciones.notificaciones.first
                 ?? Notificacion(id: "prueba", kind: "prueba", title: "Tu oficina te pidió un documento",
                                 body: "Sube tu formulario W-2 para continuar con tu declaración.", createdAtUtc: .now))
+        case "documento":
+            // Con los datos de muestra: una solicitud pendiente de subir
+            return .portal(Notificacion(id: "prueba", kind: "prueba", resourceType: "client_request", resourceId: "sol-w2",
+                                        title: "Tu oficina te pidió un documento", body: "Toca para subirlo.", createdAtUtc: .now))
         case "llamada":
             return .llamada(LlamadaEntrante(callId: "prueba", kind: "Video", callerUserId: "oficina"))
         case "conduccion":

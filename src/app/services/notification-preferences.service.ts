@@ -42,9 +42,9 @@ export class NotificationPreferencesService {
     return asked.receive === 'granted';
   }
 
-  /** Idioma elegido en la app; si no hay, el del dispositivo. */
+  /** Idioma elegido en la app; si no hay, español como el resto de las pantallas. */
   async language(): Promise<AppLang> {
     const saved = await Preferences.get({ key: 'language' });
-    return resolveLang(saved.value || navigator.language);
+    return resolveLang(saved.value || 'es');
   }
 }

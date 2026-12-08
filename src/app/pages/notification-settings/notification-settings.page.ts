@@ -1,20 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import {
-  AlertController,
-  IonBackButton,
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonItem,
-  IonList,
-  IonListHeader,
-  IonSpinner,
-  IonTitle,
-  IonToggle,
-  IonToolbar,
-  ToastController,
-} from '@ionic/angular';
+import { RouterLink } from '@angular/router';
+import { AlertController, IonContent, IonIcon, IonToggle, ToastController } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { alertCircleOutline, arrowBackOutline, chatbubbleOutline, notificationsOutline } from 'ionicons/icons';
+import { InfinityLoaderComponent } from '../../shared/infinity-loader.component';
 import {
   ClientPreferenceCategory,
   ClientPreferenceChannel,
@@ -37,21 +26,9 @@ const CHANNELS: readonly ClientPreferenceChannel[] = ['Push', 'InApp'];
 @Component({
   selector: 'app-notification-settings',
   standalone: true,
-  imports: [
-    IonHeader,
-    IonToolbar,
-    IonButtons,
-    IonBackButton,
-    IonTitle,
-    IonContent,
-    IonList,
-    IonListHeader,
-    IonItem,
-    IonToggle,
-    IonSpinner,
-    IonButton,
-  ],
+  imports: [RouterLink, IonContent, IonIcon, IonToggle, InfinityLoaderComponent],
   templateUrl: './notification-settings.page.html',
+  styleUrl: './notification-settings.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationSettingsPage implements OnInit {
@@ -59,7 +36,7 @@ export class NotificationSettingsPage implements OnInit {
   private alerts = inject(AlertController);
   private toasts = inject(ToastController);
 
-  readonly lang = signal<AppLang>('en');
+  readonly lang = signal<AppLang>('es');
   readonly rows = signal<NotificationPreference[]>([]);
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly blocked = signal(false);
@@ -72,6 +49,10 @@ export class NotificationSettingsPage implements OnInit {
       ).filter((cell): cell is NotificationPreference => !!cell),
     })).filter((group) => group.cells.length > 0)
   );
+
+  constructor() {
+    addIcons({ alertCircleOutline, arrowBackOutline, chatbubbleOutline, notificationsOutline });
+  }
 
   async ngOnInit(): Promise<void> {
     this.lang.set(await this.api.language());

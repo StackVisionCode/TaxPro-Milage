@@ -24,12 +24,6 @@ enum TextosTracking {
     static let mensajeConduccion = "Parece que estás conduciendo. ¿Deseas iniciar el tracking de millas?"
     static let tituloProposito = "Selecciona el Propósito"
     static let mensajeProposito = "¿Cuál es el propósito de este viaje?"
-
-    static func sincronizacionPendiente(_ operaciones: Int, error: String?) -> String {
-        let base = "Sincronización pendiente: \(operaciones) \(operaciones == 1 ? "operación" : "operaciones")."
-        guard let error, !error.isEmpty else { return base }
-        return base + "\n" + error
-    }
 }
 
 /// Formato de las cifras del recorrido (`formatDistance`, `formatTime`, `formatSpeed`).
@@ -196,35 +190,7 @@ struct BotonFlotanteMapa: View {
     }
 }
 
-// MARK: - Estado inicial: tarjeta superior y hoja compacta
-
-/// Tarjeta blanca flotante de la parte superior del mapa, donde una app de mapas pone su buscador.
-struct TarjetaSuperiorInicioTracking: View {
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "location.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Paleta.primario, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("¿A dónde vas hoy?")
-                    .font(.inter(17, .seminegrita, relativa: .headline))
-                    .foregroundStyle(Paleta.tinta)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Elige el propósito y registra tus millas").estiloDetalle()
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 60)
-        .background(Paleta.tarjeta, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: Paleta.tinta.opacity(0.14), radius: 14, x: 0, y: 6)
-        .accessibilityElement(children: .combine)
-    }
-}
+// MARK: - Estado inicial: hoja compacta
 
 /// Hoja inferior compacta: propósitos en píldoras (como las categorías de una app de mapas) y el botón de inicio.
 struct HojaInicioTracking: View {
@@ -280,7 +246,7 @@ private struct PildoraPropositoTracking: View {
             .foregroundStyle(seleccionado ? Color.white : Paleta.tinta)
             .padding(.horizontal, 16)
             .frame(minHeight: Medidas.tactil)
-            .background(seleccionado ? Paleta.primario : Paleta.fondo, in: Capsule())
+            .background(seleccionado ? Paleta.primario : Paleta.azulNeutro, in: Capsule())
             .overlay { Capsule().strokeBorder(seleccionado ? Color.clear : Paleta.linea, lineWidth: 1) }
             .contentShape(Capsule())
             .animation(.easeOut(duration: 0.2), value: seleccionado)
@@ -391,7 +357,7 @@ struct BarraRecorridoTracking: View {
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Paleta.tinta)
                         .frame(width: Medidas.altoBoton, height: Medidas.altoBoton)
-                        .background(Paleta.fondo, in: Circle())
+                        .background(Paleta.azulNeutro, in: Circle())
                         .overlay { Circle().strokeBorder(Paleta.linea, lineWidth: 1) }
                         .contentShape(Circle())
                 }

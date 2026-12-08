@@ -235,43 +235,12 @@ struct HojaMediosProximamente: View {
 
 // MARK: - Gesto de volver
 
-/// Con la barra de navegación oculta UIKit desactiva el gesto de volver desde el borde; esto lo recupera.
-/// SwiftUI no ofrece cómo hacerlo, por eso es UIKit.
-struct GestoAtrasComunicacion: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controlador { Controlador() }
-    func updateUIViewController(_ controlador: Controlador, context: Context) {}
-
-    final class Controlador: UIViewController, UIGestureRecognizerDelegate {
-        private weak var gesto: UIGestureRecognizer?
-        private weak var delegadoOriginal: UIGestureRecognizerDelegate?
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard let gesto = navigationController?.interactivePopGestureRecognizer, gesto.delegate !== self else { return }
-            self.gesto = gesto
-            delegadoOriginal = gesto.delegate
-            gesto.delegate = self
-            gesto.isEnabled = true
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if let gesto, gesto.delegate === self { gesto.delegate = delegadoOriginal }
-            gesto = nil
-        }
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
-        }
-    }
-}
-
 extension View {
     /// Lo común de una pantalla empujada de estos módulos: sin barra del sistema y con gesto de volver.
     func pantallaEmpujadaComunicacion() -> some View {
         self
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
-            .background { GestoAtrasComunicacion() }
+            .background { GestoAtras() }
     }
 }

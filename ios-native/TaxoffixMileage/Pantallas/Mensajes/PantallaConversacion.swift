@@ -27,6 +27,10 @@ struct PantallaConversacion: View {
     @State private var fotoElegida: PhotosPickerItem?
     @State private var eligiendoArchivo = false
     @State private var resaltado: String?
+    @State private var registro = RegistroEntradas()
+    /// Se está viendo el final del hilo: lo que llega lo mantiene abajo.
+    @State private var alFinal = true
+    @State private var saliendoDelFinal: Task<Void, Never>?
     @State private var saltarA: String?
     @State private var saliendo = false
     @State private var reproductor = ReproductorNotaDeVoz()
@@ -69,7 +73,7 @@ struct PantallaConversacion: View {
             if anterior == idConversacion, actual == nil, !saliendo { volver() }
         }
         .onChange(of: texto) { _, nuevo in
-            if !nuevo.isEmpty, editando == nil { servicio.avisarEscritura() }
+            if nuevo.isEmpty { servicio.dejarDeEscribir() } else if editando == nil { servicio.avisarEscritura() }
         }
         .sheet(isPresented: $infoAbierta) {
             HojaInfoConversacion(idConversacion: idConversacion)
@@ -114,15 +118,15 @@ struct PantallaConversacion: View {
                     .foregroundStyle(Paleta.tinta)
                     .lineLimit(1)
                 HStack(spacing: 5) {
-                    if let presencia {
+                    if let presencia, servicio.textoEscribiendo == nil {
                         Circle()
                             .fill(presencia.enLinea ? Paleta.verdeVivo : presencia.ocupado ? Paleta.mantequillaTinta : Paleta.flecha)
                             .frame(width: 7, height: 7)
                             .accessibilityHidden(true)
                     }
-                    Text(lineaDePresencia(presencia))
+                    Text(servicio.textoEscribiendo ?? lineaDePresencia(presencia))
                         .font(.etiqueta)
-                        .foregroundStyle(Paleta.sub)
+                        .foregroundStyle(servicio.textoEscribiendo == nil ? Paleta.sub : Paleta.primario)
                         .lineLimit(1)
                 }
             }
@@ -202,6 +206,7 @@ struct PantallaConversacion: View {
     // MARK: - Hilo
 
     private var hilo: some View {
+        registro.actualizar(servicio.mensajes, pendientes: servicio.pendientes, yo: servicio.idUsuario)
         let elementos = ElementoHilo.construir(mensajes: servicio.mensajes, pendientes: servicio.pendientes,
                                                esGrupo: conversacion?.esGrupo ?? false, yo: servicio.idUsuario)
         return ScrollViewReader { proxy in
@@ -233,21 +238,40 @@ struct PantallaConversacion: View {
                     }
                     if let escribiendo = servicio.textoEscribiendo {
                         IndicadorEscritura(texto: escribiendo)
+                            .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
                     }
                     Color.clear.frame(height: 1).id("fin")
+                        .onAppear {
+                            saliendoDelFinal?.cancel()
+                            alFinal = true
+                        }
+                        .onDisappear {
+                            // Con margen: un mensaje nuevo empuja el final fuera antes de poder bajar
+                            saliendoDelFinal?.cancel()
+                            saliendoDelFinal = Task {
+                                try? await Task.sleep(for: .milliseconds(400))
+                                if !Task.isCancelled { alFinal = false }
+                            }
+                        }
                 }
+                .animation(.spring(duration: 0.35, bounce: 0.2), value: servicio.textoEscribiendo)
                 .padding(.horizontal, Medidas.margen)
                 .padding(.vertical, 12)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: servicio.textoEscribiendo) { _, nuevo in
+                guard nuevo != nil, alFinal else { return }
+                // Cuando la burbuja ya ocupa su sitio
+                Task { withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo("fin", anchor: .bottom) } }
+            }
             .onChange(of: servicio.pendientes.count) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("fin", anchor: .bottom) }
+                withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo("fin", anchor: .bottom) }
             }
             .onChange(of: servicio.mensajes.last?.id) { _, _ in
-                // Lo mío siempre baja; lo ajeno solo si ya estaba al final (lo cuida `defaultScrollAnchor`)
-                if let ultimo = servicio.mensajes.last, servicio.esMio(ultimo) {
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("fin", anchor: .bottom) }
+                // Lo mío siempre baja; lo ajeno solo si ya estaba al final
+                if let ultimo = servicio.mensajes.last, servicio.esMio(ultimo) || alFinal {
+                    withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo("fin", anchor: .bottom) }
                 }
             }
             .onChange(of: saltarA) { _, id in
@@ -294,12 +318,14 @@ struct PantallaConversacion: View {
             PildoraDia(texto: texto)
         case .pendiente(let pendiente):
             BurbujaPendiente(pendiente: pendiente) { servicio.reintentar(pendiente) } alDescartar: { servicio.descartar(pendiente) }
+                .modifier(EntradaMensaje(id: pendiente.id, mio: true, registro: registro))
         case .mensaje(let mensaje, let conRemitente):
             if mensaje.esSistema {
                 PildoraSistema(mensaje: mensaje, descargando: descargando == mensaje.attachmentFileId,
                                alAbrirAdjunto: { abrirAdjunto(mensaje) }, alLlamar: accionDevolverLlamada)
             } else {
                 filaMensaje(mensaje, conRemitente: conRemitente)
+                    .modifier(EntradaMensaje(id: mensaje.id, mio: servicio.esMio(mensaje), registro: registro))
             }
         }
     }
@@ -452,7 +478,7 @@ struct PantallaConversacion: View {
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(Paleta.tinta)
                             .frame(width: Medidas.tactil, height: Medidas.tactil)
-                            .background(Paleta.fondo, in: Circle())
+                            .background(Paleta.azulNeutro, in: Circle())
                     }
                     .disabled(servicio.subiendoAdjunto || editando != nil)
                     .accessibilityLabel("Adjuntar")
@@ -465,7 +491,7 @@ struct PantallaConversacion: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
                         .frame(minHeight: Medidas.tactil)
-                        .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     if editando == nil, texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         // Sin texto, el botón graba una nota de voz
@@ -516,7 +542,7 @@ struct PantallaConversacion: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Paleta.rojo)
                     .frame(width: Medidas.tactil, height: Medidas.tactil)
-                    .background(Paleta.fondo, in: Circle())
+                    .background(Paleta.azulNeutro, in: Circle())
             }
             .accessibilityLabel("Descartar la nota de voz")
             HStack(spacing: 10) {
@@ -534,7 +560,7 @@ struct PantallaConversacion: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: Medidas.tactil)
-            .background(Paleta.fondo, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Paleta.azulNeutro, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .accessibilityElement(children: .combine)
             BotonRedondo(simbolo: "arrow.up", etiqueta: "Enviar la nota de voz") { enviarNotaDeVoz() }
         }

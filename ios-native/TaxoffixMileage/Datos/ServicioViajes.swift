@@ -13,6 +13,8 @@ protocol ServicioViajes: AnyObject, Observable {
     /// Operaciones de recorridos que el servidor aún no confirma.
     var operacionesPendientes: Int { get }
     var errorSincronizacion: String? { get }
+    /// Viajes guardados en el iPhone que faltan por sincronizar.
+    var viajesSinSincronizar: Int { get }
     /// Los 10 más recientes del último listado.
     var viajesRecientes: [Viaje] { get }
 
@@ -32,6 +34,8 @@ protocol ServicioViajes: AnyObject, Observable {
     func estimadoDelMes() async throws -> Double?
     /// Fuerza el envío de lo pendiente.
     func sincronizarPendientes() async throws
+    /// CSV con lo pendiente de una cuenta (nil = la activa); nil si no hay nada. No borra nada.
+    func exportarPendientes(ambito: String?) throws -> URL?
     func limpiarCache()
 }
 
@@ -170,6 +174,8 @@ final class ServicioViajesAPI: ServicioViajes {
     private(set) var cargando = false
     var operacionesPendientes: Int { cola.pendientes }
     var errorSincronizacion: String? { cola.error }
+    var viajesSinSincronizar: Int { cola.viajesSinSincronizar }
+    func exportarPendientes(ambito: String?) throws -> URL? { try ExportadorViajes.archivo(cola.porExportar(ambito: ambito)) }
     var viajesRecientes: [Viaje] { Array(viajes.prefix(10)) }
 
     @ObservationIgnored private let api: ClienteAPI

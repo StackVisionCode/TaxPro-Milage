@@ -9,6 +9,10 @@ struct ErrorAPI: LocalizedError, Equatable {
     /// Texto que mandó el servidor. Es técnico: no se muestra tal cual en el login.
     var mensajeServidor: String? = nil
     var reintentarEnSegundos: Int? = nil
+    /// `reason` del error, por ejemplo `password_change`.
+    var motivo: String? = nil
+    /// `params` del error (solo textos y números).
+    var parametros: [String: String] = [:]
 
     var sinConexion: Bool { estado == 0 }
     var errorDescription: String? {
@@ -59,6 +63,8 @@ enum MensajesError {
         case "Auth.LockedOut":
             let minutos = max(1, Int((Double(api.reintentarEnSegundos ?? 60) / 60).rounded(.up)))
             return "Demasiados intentos. Intenta de nuevo en \(minutos) \(minutos == 1 ? "minuto" : "minutos")."
+        case ErrorAPI.appNoIncluida: return TextosAccesoApp.noIncluida(portal: api.ofrecePortal)
+        case ErrorAPI.oficinaEnPausa: return TextosAccesoApp.pausada
         case "Auth.Invalid": return "Correo o contraseña incorrectos."
         case "Auth.MfaInvalid": return "El código es incorrecto o venció."
         case "Auth.HandoffInvalid": return "El inicio de sesión venció. Vuelve a ingresar tu correo y contraseña."
